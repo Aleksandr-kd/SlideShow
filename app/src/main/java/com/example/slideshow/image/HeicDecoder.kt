@@ -29,15 +29,30 @@ import kotlinx.coroutines.withContext
  * Декодер захватывает ТОЛЬКО HEIC/HEIF. Прочие форматы (включая AVIF) идут
  * стандартным путём Coil и не затрагиваются.
  */
+/**
+ * SEC-04: жёсткие лимиты для недоверенных файлов (флешка, чужое фото).
+ * Размер и число пикселей проверяются ДО выделения памяти, чтобы crafted-HEIC
+ * с заголовком 60000x60000 не приводил к OOM/крашу приложения.
+ */
+private const val MAX_HEIC_BYTES = 64L * 1024 * 1024
+private const val MAX_HEIC_PIXELS = 40_000_000L
+
 class HeicDecoder(
     private val source: ImageSource,
     private val options: Options,
 ) : Decoder {
 
     override suspend fun decode(): DecodeResult = withContext(Dispatchers.Default) {
-        val inputBytes = source.source().readByteArray()
         try {
+            val declaredLength = source.fileOrNull()?.length() ?: 0L
+            if (declaredLength > MAX_HEIC_BYTES) {
+                throw IllegalStateException("HEIC file too large: $declaredLength bytes")
+            }
+            val inputBytes = source.source().readByteArray()
             if (inputBytes.isEmpty()) throw IllegalStateException("HEIC empty input")
+            if (inputBytes.size > MAX_HEIC_BYTES) {
+                throw IllegalStateException("HEIC file too large: ${inputBytes.size} bytes")
+            }
             decodeWithLibheif(inputBytes)
         } finally {
             source.close()
@@ -58,6 +73,11 @@ class HeicDecoder(
         val srcWidth = frames[0].width
         val srcHeight = frames[0].height
         if (srcWidth <= 0 || srcHeight <= 0) throw IllegalStateException("HEIC invalid size")
+        // SEC-04: пиксельный бюджет. 40 МП — с запасом выше любого реального фото,
+        // но исключает аллокации на гигабайты из поддельного заголовка.
+        if (srcWidth.toLong() * srcHeight.toLong() > MAX_HEIC_PIXELS) {
+            throw IllegalStateException("HEIC dimensions exceed limit: ${srcWidth}x${srcHeight}")
+        }
 
         // Запрашиваемый размер: целевой декод. libheif декодирует в полный размер,
         // поэтому декодируем full-size, затем смасштабируем до target, чтобы в кэш
@@ -70,7 +90,11 @@ class HeicDecoder(
 
         // Декодируем в требуемый масштаб: если нужно уменьшить — сначала full-res,
         // затем scale. (libheif не умеет сэмплить при декоде.)
-        val fullBitmap = Bitmap.createBitmap(srcWidth, srcHeight, Bitmap.Config.ARGB_8888)
+        val fullBitmap = try {
+            Bitmap.createBitmap(srcWidth, srcHeight, Bitmap.Config.ARGB_8888)
+        } catch (e: OutOfMemoryError) {
+            throw IllegalStateException("HEIC bitmap allocation failed", e)
+        }
         val ok = HeifNative.toRgba(inputBytes.size.toLong(), inputBytes, fullBitmap)
         if (!ok) {
             fullBitmap.recycle()
@@ -80,9 +104,12 @@ class HeicDecoder(
         val result = if (decodeScale < 1f) {
             val newW = (srcWidth * decodeScale).roundToInt().coerceAtLeast(1)
             val newH = (srcHeight * decodeScale).roundToInt().coerceAtLeast(1)
-            val scaled = Bitmap.createScaledBitmap(
-                fullBitmap, newW, newH, /* filter = */ true
-            )
+            val scaled = try {
+                Bitmap.createScaledBitmap(fullBitmap, newW, newH, /* filter = */ true)
+            } catch (e: OutOfMemoryError) {
+                fullBitmap.recycle()
+                throw IllegalStateException("HEIC scaling failed", e)
+            }
             fullBitmap.recycle()
             scaled
         } else {
