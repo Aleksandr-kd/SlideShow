@@ -135,7 +135,7 @@ class ImageRepository(private val context: Context) {
             }
             if (collected >= maxCollectedFiles) {
                 // Обход упёрся в лимит — сообщаем в лог, чтобы обрезка не была тихой.
-                Log.w(TAG, "Достигнут лимит $maxCollectedFiles файлов при обходе дерева: $uri")
+                Log.w(TAG, "Достигнут лимит $maxCollectedFiles файлов при обходе дерева")
             }
         } else {
             val mime = context.contentResolver.getType(uri) ?: ""
@@ -243,14 +243,14 @@ class ImageRepository(private val context: Context) {
     private fun validExtension(displayName: String): String {
         val lastDot = displayName.lastIndexOf('.')
         if (lastDot <= 0 || lastDot == displayName.length - 1) {
-            Log.w(TAG, "Нет понятного расширения в «$displayName», fallback jpg")
+            Log.w(TAG, "Нет понятного расширения, fallback jpg")
             return "jpg"
         }
         val ext = displayName.substring(lastDot + 1)
         return if (ext.matches(Regex("[a-zA-Z0-9]{1,5}")) && ext.any { it.isLetter() }) {
             ext.lowercase()
         } else {
-            Log.w(TAG, "Невалидное расширение «$ext» в «$displayName», fallback jpg")
+            Log.w(TAG, "Невалидное расширение, fallback jpg")
             "jpg"
         }
     }
