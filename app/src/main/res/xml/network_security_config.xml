@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SEC-07: приложение не должно ходить по HTTP. На API 24-27 cleartext был
+     разрешён по умолчанию; теперь запрещён глобально. Доверяем только системным
+     CA. Если вендор трекера опубликует SPKI-пины — добавить domain-config. -->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="false">
+        <trust-anchors>
+            <certificates src="system" />
+        </trust-anchors>
+    </base-config>
+</network-security-config>
