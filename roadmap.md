@@ -98,3 +98,19 @@
   - [x] 17.3. (bugfix, MED) Иконка приложения для Android 7.0/7.1 (API 24–25, minSdk 24): сгенерированы legacy-иконки mipmap-mdpi…xxxhdpi (фиолетовый фон + foreground); ресурс был только adaptive (anydpi-v26) и на <26 не резолвился.
   - [x] 17.4. (мелочи) Лог fallback-расширения в validExtension; run.sh переведён на ./gradlew; из ProGuard убран избыточный «-keep class androidx.compose.**» (блокировал R8 shrink — release APK уменьшился 7.9 → 2.2 МБ, lintVital зелёный); keystore.properties получил права 600. Debug + R8 release собраны.
   - [x] 17.5. (bugfix, HI) Белый экран при двойном нажатии кнопки «назад» в режиме слайд-шоу: три точки вызова onBack (экранная стрелка + BackHandler + стрелка «нет изображений») вызывали повторный popBackStack() во время exit-анимации → ломался стек навигации. Исправление: guard идемпотентности (handleBack) на время жизни экрана — второй клик игнорируется; guard исчезает вместе с уходящим экраном, обычный возврат не зад. от. Debug собрана.
+- [x] 18. Security-аудит (AppSec) и исправления, релиз 2.2 (versionCode 11):
+  - [x] 18.1. SEC-01: пароли release-keystore убраны из репозитория; подпись только из env, build-release.sh читает внешний ~/.config/slideshow/signing.env (0600) и проверяет подпись APK
+  - [x] 18.2. SEC-02: allowBackup=false, исключения sharedpref/images.xml и datastore в backup/data-extraction rules
+  - [x] 18.3. SEC-03: path traversal при удалении внутренних копий закрыт (canonicalPath + точный родитель, запрет «..»)
+  - [x] 18.4. SEC-04: лимиты HEIC (64 МБ / 40 МП), OOM → ошибка кадра с recycle()
+  - [x] 18.5. SEC-05: инвалидация memory/disk кэшей Coil при удалении фото и «Удалить всё»
+  - [x] 18.6. SEC-06: лимит 64 МБ и проверка свободного места при копировании во внутреннее хранилище
+  - [x] 18.7. SEC-07: network_security_config, cleartextTrafficPermitted=false, usesCleartextTraffic=false
+  - [x] 18.8. SEC-08: из merged-манифеста убраны AD_ID, BILLING, RECEIVE_BOOT_COMPLETED, INSTALL_REFERRER
+  - [x] 18.9. SEC-09: ANDROID_ID больше не передаётся в MyTracker
+  - [x] 18.10. SEC-10: имена файлов и URI убраны из логов
+  - [x] 18.11. SEC-11: in-app update только для установки из RuStore (проверка installer package)
+  - [x] 18.12. SEC-12: distributionSha256Sum, MyTracker 3.3.2, content-фильтр репозитория RuStore; актуальный nexus-репозиторий (старый vkpartner 404)
+  - [x] 18.13. SEC-13: MYTRACKER_SDK_KEY валидируется как 6..32 цифры
+  - [x] 18.14. SVG: подключён coil-svg и SvgDecoder — заявленный формат реально отображается
+  - [x] 18.15. Debug + R8 release собраны, APK подписан, permissions: INTERNET, ACCESS_NETWORK_STATE, DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION
