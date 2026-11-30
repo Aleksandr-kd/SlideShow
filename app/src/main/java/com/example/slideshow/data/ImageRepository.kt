@@ -224,8 +224,21 @@ class ImageRepository(private val context: Context) {
             else uri.lastPathSegment ?: ""
         } ?: uri.lastPathSegment ?: ""
 
-    private fun isInternalCopy(uri: Uri): Boolean =
-        uri.scheme == "file" && uri.path?.startsWith(context.filesDir.path) == true
+    // SEC-03: проверка внутренней копии по каноническому пути и точному
+    // родительскому каталогу. Строковый startsWith(filesDir.path) пропускал
+    // ".../files/../../shared_prefs/..." и позволял удалять произвольные файлы
+    // sandbox при подмене сохранённого списка URI (например, через backup).
+    private fun internalCopiesDir(): File = File(context.filesDir, "slideshow")
+
+    private fun isInternalCopy(uri: Uri): Boolean {
+        if (uri.scheme != "file") return false
+        val raw = uri.path ?: return false
+        return runCatching {
+            val root = internalCopiesDir().canonicalFile
+            val target = File(raw).canonicalFile
+            target.parentFile == root && target.isFile
+        }.getOrDefault(false)
+    }
 
     private fun isTreeUri(uri: Uri): Boolean {
         return try {
@@ -333,11 +346,10 @@ class ImageRepository(private val context: Context) {
     }
 
     private fun deleteInternalCopy(uri: Uri) {
-        if (isInternalCopy(uri)) {
-            val path = uri.path
-            if (path != null && File(path).exists() && !File(path).delete()) {
-                Log.w(TAG, "Не удалось удалить внутреннюю копию: $path")
-            }
+        if (!isInternalCopy(uri)) return
+        val path = uri.path ?: return
+        if (!File(path).delete()) {
+            Log.w(TAG, "Не удалось удалить внутреннюю копию")
         }
     }
 
@@ -363,9 +375,13 @@ class ImageRepository(private val context: Context) {
 
     // Допустимы только ссылки на файловые провайдеры (content://) либо нашу
     // внутреннюю копию (file://). Всё прочее (случайные строки после валидации
-    // UI не пройдут) отбрасываем молча.
-    private fun Uri.isValidUri(): Boolean =
-        (scheme == "content" || (scheme == "file" && isInternalCopy(this)))
+    // UI не пройдут) отбрасываем молча. Сегменты ".." запрещены: content-URI
+    // с обходом каталога не должен доживать до ContentResolver.
+    private fun Uri.isValidUri(): Boolean = when (scheme) {
+        "content" -> pathSegments.none { it == ".." }
+        "file" -> isInternalCopy(this)
+        else -> false
+    }
 
     private fun saveUris(uris: List<Uri>) {
         val json = JSONArray().apply {
