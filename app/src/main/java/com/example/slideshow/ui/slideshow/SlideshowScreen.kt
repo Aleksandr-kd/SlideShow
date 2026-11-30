@@ -161,6 +161,7 @@ fun SlideshowScreen(
             // Этот ключ используют и показ (SubcomposeAsyncImage), и prefetch,
             // поэтому сверка с кэшем точная.
             .memoryCacheKey(uri.toString())
+            .diskCacheKey(uri.toString())
             .build()
     }
     // Реально ли кадр лежит в memory cache Coil. Ключ берём из памяти запроса

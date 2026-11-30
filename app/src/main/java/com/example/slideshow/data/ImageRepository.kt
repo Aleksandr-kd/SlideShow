@@ -8,6 +8,8 @@ import android.provider.OpenableColumns
 import android.util.Log
 import androidx.core.content.edit
 import androidx.documentfile.provider.DocumentFile
+import coil.imageLoader
+import coil.memory.MemoryCache
 import java.io.File
 import java.security.MessageDigest
 import kotlinx.coroutines.Dispatchers
@@ -337,12 +339,29 @@ class ImageRepository(private val context: Context) {
 
     fun removeUri(uri: Uri) {
         deleteInternalCopy(uri)
+        // SEC-05: удалённое фото не должно оставаться в декодированных кэшах Coil.
+        invalidateImageCaches(uri)
         saveUris(getUris().filterNot { it == uri })
     }
 
     fun clear() {
-        getUris().forEach { deleteInternalCopy(it) }
+        getUris().forEach { uri ->
+            deleteInternalCopy(uri)
+            invalidateImageCaches(uri)
+        }
+        // Полная зачистка кэшей: иначе «Удалить всё» оставляло превью и кадры
+        // слайд-шоу на диске (cacheDir/image_cache) и в памяти.
+        context.imageLoader.memoryCache?.clear()
+        context.imageLoader.diskCache?.clear()
         saveUris(emptyList())
+    }
+
+    // Ключи кэша задаются явно как uri.toString() в GridImage и SlideshowScreen,
+    // поэтому инвалидация по этому ключу гарантированно попадает в нужную запись.
+    private fun invalidateImageCaches(uri: Uri) {
+        val key = uri.toString()
+        runCatching { context.imageLoader.memoryCache?.remove(MemoryCache.Key(key)) }
+        runCatching { context.imageLoader.diskCache?.remove(key) }
     }
 
     private fun deleteInternalCopy(uri: Uri) {

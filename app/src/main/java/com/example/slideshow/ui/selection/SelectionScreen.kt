@@ -695,6 +695,10 @@ fun GridImage(
     val request = remember(uri, previewSizePx) {
         ImageRequest.Builder(context)
             .data(uri)
+            // SEC-05: единый ключ кэша (тот же, что в слайд-шоу) — при удалении
+            // фото ImageRepository.invalidateImageCaches() точно находит запись.
+            .memoryCacheKey(uri.toString())
+            .diskCacheKey(uri.toString())
             .size(previewSizePx)
             .build()
     }
