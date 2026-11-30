@@ -114,3 +114,4 @@
   - [x] 18.13. SEC-13: MYTRACKER_SDK_KEY валидируется как 6..32 цифры
   - [x] 18.14. SVG: подключён coil-svg и SvgDecoder — заявленный формат реально отображается
   - [x] 18.15. Debug + R8 release собраны, APK подписан, permissions: INTERNET, ACCESS_NETWORK_STATE, DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION
+- [x] 19. SEC-14: слайд-шоу встаёт на паузу при сворачивании приложения (ON_STOP) и возобновляется при возврате (ON_START), если до сворачивания показ шёл; ручная пауза не снимается. Релиз 2.3 (versionCode 12), APK SlideShow-2.3-pause.apk
