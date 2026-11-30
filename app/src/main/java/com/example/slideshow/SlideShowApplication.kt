@@ -5,6 +5,7 @@ import android.os.Build
 import coil.ImageLoader
 import coil.ImageLoaderFactory
 import coil.decode.ImageDecoderDecoder
+import coil.decode.SvgDecoder
 import coil.disk.DiskCache
 import coil.memory.MemoryCache
 import com.example.slideshow.data.ImageRepository
@@ -46,6 +47,9 @@ class SlideShowApplication : Application(), ImageLoaderFactory {
                 // (даёт битый chroma на ряде прошивок). Прочие форматы он не
                 // захватывает и идут стандартным путём.
                 add(HeicDecoder.Factory())
+                // SVG заявлен в поддерживаемых форматах (imageExtensions), но без
+                // этого декодера Coil его не открывал — плитки были пустыми.
+                add(SvgDecoder.Factory())
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
                     add(ImageDecoderDecoder.Factory())
                 }
