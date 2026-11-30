@@ -16,7 +16,12 @@ dependencyResolutionManagement {
     repositories {
         google()
         mavenCentral()
-        maven { url = uri("https://artifactory-external.vkpartner.ru/artifactory/maven") }
+        maven {
+            url = uri("https://artifactory-external.vkpartner.ru/artifactory/maven")
+            // SEC-12: сторонний репозиторий отдаёт только артефакты RuStore SDK,
+            // а не любые группы (защита от dependency confusion).
+            content { includeGroupByRegex("ru\\.rustore\\.sdk.*") }
+        }
     }
 }
 

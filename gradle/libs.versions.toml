@@ -13,7 +13,7 @@ documentFile = "1.0.1"
 lifecycleViewmodelCompose = "2.8.7"
 lifecycleRuntimeCompose = "2.8.7"
 rustoreAppUpdate = "6.0.0"
-myTracker = "3.3.+"
+myTracker = "3.3.2"
 libheif = "1.0.1"
 
 [libraries]
