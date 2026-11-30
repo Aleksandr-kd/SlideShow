@@ -401,12 +401,15 @@ class ImageRepository(private val context: Context) {
         saveUris(emptyList())
     }
 
-    // Ключи кэша задаются явно как uri.toString() в GridImage и SlideshowScreen,
-    // поэтому инвалидация по этому ключу гарантированно попадает в нужную запись.
+    // Ключи кэша: превью плитки и кадр слайд-шоу теперь РАЗНЫЕ («#preview» /
+    // «#full»), поэтому инвалидируем оба, иначе после удаления фото в памяти
+    // остаётся один из вариантов.
     @OptIn(ExperimentalCoilApi::class)
     private fun invalidateImageCaches(uri: Uri) {
         val key = uri.toString()
-        runCatching { context.imageLoader.memoryCache?.remove(MemoryCache.Key(key)) }
+        listOf("$key#preview", "$key#full", key).forEach { cacheKey ->
+            runCatching { context.imageLoader.memoryCache?.remove(MemoryCache.Key(cacheKey)) }
+        }
         runCatching { context.imageLoader.diskCache?.remove(key) }
     }
 

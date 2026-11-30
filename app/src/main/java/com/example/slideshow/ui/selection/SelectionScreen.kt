@@ -2,6 +2,7 @@ package com.example.slideshow.ui.selection
 
 import android.net.Uri
 import android.app.Activity
+import android.util.Log
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
@@ -695,9 +696,12 @@ fun GridImage(
     val request = remember(uri, previewSizePx) {
         ImageRequest.Builder(context)
             .data(uri)
-            // SEC-05: единый ключ кэша (тот же, что в слайд-шоу) — при удалении
-            // фото ImageRepository.invalidateImageCaches() точно находит запись.
-            .memoryCacheKey(uri.toString())
+            // SEC-05 + фикс коллизии: ключ памяти превью отделён от полноразмерного
+            // кадра слайд-шоу («#preview» / «#full»). Раньше оба использовали
+            // uri.toString(), и слайд-шоу могло получить из memory cache плитку
+            // 110dp вместо кадра. Диск-кэш хранит закодированный оригинал, ему
+            // общий ключ не мешает.
+            .memoryCacheKey("$uri#preview")
             .diskCacheKey(uri.toString())
             .size(previewSizePx)
             .build()
@@ -716,7 +720,13 @@ fun GridImage(
             modifier = Modifier
                 .fillMaxSize()
                 .clip(shape),
-            contentScale = ContentScale.Crop
+            contentScale = ContentScale.Crop,
+            // ДИАГНОСТИКА (временно, убрать перед публикацией): почему плитка
+            // не отрисовалась. URI/имя файла не логируем.
+            onError = {
+                val err = it.result.throwable
+                Log.w("Selection", "Preview decode failed: ${err.javaClass.simpleName}: ${err.message}")
+            }
         )
         if (selected) {
             // Фиолетовая рамка выбранного фото (как в галерее)
