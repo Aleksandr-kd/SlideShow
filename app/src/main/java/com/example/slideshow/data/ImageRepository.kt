@@ -11,6 +11,7 @@ import androidx.documentfile.provider.DocumentFile
 import coil.imageLoader
 import coil.memory.MemoryCache
 import java.io.File
+import java.io.IOException
 import java.security.MessageDigest
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
@@ -35,6 +36,13 @@ class ImageRepository(private val context: Context) {
     // Ограничение количества собираемых файлов из одного дерева, чтобы не
     // выгрузить всю флешку в память и не зависнуть на гигантских каталогах.
     private val maxCollectedFiles = 5000
+
+    // SEC-06: предел размера файла, копируемого во внутреннее хранилище.
+    // Без него выбор огромного файла заполнял /data и ронял устройство в DoS.
+    private val maxCopyBytes = 64L * 1024 * 1024
+
+    // Минимальный запас свободного места сверх размера копии.
+    private val minFreeSpaceReserve = 16L * 1024 * 1024
 
     // Размер порции при стриминге обхода дерева: каждые N найденных фото
     // список публикуется в поток, чтобы UI наполнялся постепенно, а не
@@ -163,22 +171,44 @@ class ImageRepository(private val context: Context) {
         } catch (_: Exception) {
             return uri
         }
+        val declaredSize = querySize(uri)
+        if (declaredSize != null && declaredSize > maxCopyBytes) {
+            Log.w(TAG, "Файл больше лимита копирования, копия не создаётся")
+            input.close()
+            return uri
+        }
+        val dir = File(context.filesDir, "slideshow").apply { mkdirs() }
+        if (dir.usableSpace < (declaredSize ?: 0L) + minFreeSpaceReserve) {
+            Log.w(TAG, "Недостаточно свободного места для копии, пропуск")
+            input.close()
+            return uri
+        }
         val ext = validExtension(queryDisplayName(uri))
         // Стабильное имя из SHA-256 исходного URI: повторное добавление той
         // же картинки даёт тот же файл и отсеивается как дубликат; коллизии
         // практически невозможны (в отличие от hashCode).
         val name = "${sha256(uri.toString()).substring(0, 24)}.$ext"
-        val file = File(context.filesDir, "slideshow/$name")
+        val file = File(dir, name)
         if (file.exists()) {
             input.close()
             return Uri.fromFile(file)
         }
-        file.parentFile?.mkdirs()
         // Пишем во временный файл и публикуем атомарным rename: если копия
         // оборвётся, в списке не останется «полузаписанного» битого файла.
-        val tmp = File(file.parentFile, "$name.tmp")
+        val tmp = File(dir, "$name.tmp")
         return try {
-            tmp.outputStream().use { outs -> input.copyTo(outs) }
+            var written = 0L
+            tmp.outputStream().use { outs ->
+                val buffer = ByteArray(64 * 1024)
+                while (true) {
+                    val read = input.read(buffer)
+                    if (read < 0) break
+                    written += read
+                    // SEC-06: жёсткий лимит, даже если провайдер соврал про SIZE.
+                    if (written > maxCopyBytes) throw IOException("copy size limit exceeded")
+                    outs.write(buffer, 0, read)
+                }
+            }
             if (tmp.renameTo(file)) {
                 Uri.fromFile(file)
             } else {
@@ -192,6 +222,19 @@ class ImageRepository(private val context: Context) {
             input.close()
         }
     }
+
+    // Размер файла из провайдера (OpenableColumns.SIZE); null, если провайдер
+    // его не сообщает — тогда работает только потоковый лимит записи.
+    private fun querySize(uri: Uri): Long? =
+        context.contentResolver.query(uri, arrayOf(OpenableColumns.SIZE), null, null, null)
+            ?.use { cursor ->
+                val idx = cursor.getColumnIndex(OpenableColumns.SIZE)
+                if (idx >= 0 && cursor.moveToFirst() && !cursor.isNull(idx)) {
+                    cursor.getLong(idx).takeIf { it > 0 }
+                } else {
+                    null
+                }
+            }
 
     // Возвращает только «чистое» расширение (латиница/цифры, длина ≤ 5),
     // иначе фолбэк на "jpg". Не даёт "photo.v1" дать расширение "v1".
