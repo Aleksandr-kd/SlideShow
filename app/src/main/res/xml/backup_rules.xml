@@ -1,6 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Исключаем внутренние копии картинок из облачного бэкапа: они приватный
-     контент пользователя и могут весить много. Настройки и список URI бэкапим. -->
+<!-- SEC-02: backup отключён (android:allowBackup="false"), но правила оставлены
+     как defense-in-depth на случай, если backup снова включат. Исключаем всё,
+     что содержит пользовательские данные: список URI фото, сессию слайд-шоу
+     и внутренние копии изображений. -->
 <full-backup-content>
     <exclude domain="file" path="slideshow/" />
+    <exclude domain="file" path="datastore/" />
+    <exclude domain="sharedpref" path="images.xml" />
 </full-backup-content>

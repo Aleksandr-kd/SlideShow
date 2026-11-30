@@ -1,11 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Android 12+ (dataExtractionRules). Резервируем только лёгкие настройки,
-     исключаем внутренние копии картинок (приватный/тяжёлый контент). -->
+<!-- SEC-02: Android 12+. Ни облачный бэкап, ни перенос на новое устройство
+     не должны забирать список выбранных фото, сессию и копии изображений. -->
 <data-extraction-rules>
     <cloud-backup>
         <exclude domain="file" path="slideshow/" />
+        <exclude domain="file" path="datastore/" />
+        <exclude domain="sharedpref" path="images.xml" />
     </cloud-backup>
     <device-transfer>
         <exclude domain="file" path="slideshow/" />
+        <exclude domain="file" path="datastore/" />
+        <exclude domain="sharedpref" path="images.xml" />
     </device-transfer>
 </data-extraction-rules>
