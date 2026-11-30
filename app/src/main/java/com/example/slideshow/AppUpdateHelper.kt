@@ -1,6 +1,8 @@
 package com.example.slideshow
 
 import android.app.Activity
+import android.content.Context
+import android.os.Build
 import android.util.Log
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -15,6 +17,23 @@ import ru.rustore.sdk.appupdate.model.InstallStatus
 import ru.rustore.sdk.appupdate.model.UpdateAvailability
 
 private const val TAG = "AppUpdate"
+
+// SEC-11: обновления принимаем только для копии, установленной из RuStore.
+// APK, поставленный вручную/сайдлоадом, не должен тянуть обновления из стора.
+private const val RUSTORE_PACKAGE = "ru.vk.store"
+
+private fun isInstalledFromRuStore(context: Context): Boolean {
+    val pm = context.packageManager
+    val installer = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+        runCatching {
+            pm.getInstallSourceInfo(context.packageName).installingPackageName
+        }.getOrNull()
+    } else {
+        @Suppress("DEPRECATION")
+        pm.getInstallerPackageName(context.packageName)
+    }
+    return installer == RUSTORE_PACKAGE
+}
 
 @Composable
 fun AppUpdateHelper() {
@@ -45,6 +64,10 @@ fun AppUpdateHelper() {
     }
 
     LaunchedEffect(Unit) {
+        if (!isInstalledFromRuStore(context)) {
+            Log.i(TAG, "Not a RuStore installation, in-app update disabled")
+            return@LaunchedEffect
+        }
         updateManager.getAppUpdateInfo()
             .addOnSuccessListener { info ->
                 if (info.updateAvailability == UpdateAvailability.UPDATE_AVAILABLE) {
