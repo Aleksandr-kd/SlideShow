@@ -160,12 +160,34 @@ class SlideshowViewModel(
     }
 
     fun togglePlay() {
-        val playing = !_uiState.value.playing
+        setPlaying(!_uiState.value.playing)
+    }
+
+    // Единая точка смены флага воспроизведения: состояние и таймер меняются
+    // атомарно под мьютексом (без окна «старый job жив, новый уже создан»).
+    private fun setPlaying(playing: Boolean) {
         _uiState.update { it.copy(playing = playing) }
-        // Синхронизируем таймер по ТЕКУЩЕМУ флагу playing атомарно под мутексом:
-        // это исключает окно, когда отмена старого job приходила после запуска
-        // нового при быстром spam-нажатии (слайд-шоу «замирало» при playing=true).
         syncTimer()
+    }
+
+    // SEC-14: при сворачивании приложения показ встаёт на паузу, а не листает
+    // фото в фоне (иначе экран/батарея/трафик тратятся на невидимый показ).
+    // Запоминаем, шло ли воспроизведение, чтобы восстановить его при возврате.
+    private var resumeOnStart = false
+
+    fun onStop() {
+        resumeOnStart = _uiState.value.playing
+        if (resumeOnStart) setPlaying(false)
+        persistSession()
+    }
+
+    // Возврат в приложение: продолжаем только если до сворачивания показ шёл.
+    // Ручную паузу не снимаем.
+    fun onStart() {
+        if (resumeOnStart) {
+            resumeOnStart = false
+            setPlaying(true)
+        }
     }
 
     // Вызывается из UI, когда кадр успешно отрисовался (Coil loaded) или был
@@ -234,14 +256,6 @@ class SlideshowViewModel(
 
     private fun restartTimer() {
         viewModelScope.launch { timerMutex.withLock { syncTimerLocked() } }
-    }
-
-    // При сворачивании приложения таймер НЕ останавливаем: фоновое листание
-    // продолжает предзагружать и отрисовывать фото, а юзер тем временем может
-    // пользоваться другими программами. Фиксируем снимок сессии, чтобы диалог
-    // «Продолжить/Заново» по-прежнему работал (позиция на момент сворачивания).
-    fun onStop() {
-        persistSession()
     }
 
     // «Продолжить с того места»: восстанавливает позицию из сохранённой сессии.

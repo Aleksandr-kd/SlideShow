@@ -236,6 +236,9 @@ fun SlideshowScreen(
     }
 
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) { viewModel.onStop() }
+    // SEC-14: возврат из фона — снимаем авто-паузу только если показ шёл до
+    // сворачивания. Ручная пауза остаётся ручной.
+    LifecycleEventEffect(Lifecycle.Event.ON_START) { viewModel.onStart() }
 
     if (current == null) {
         Box(Modifier.fillMaxSize().background(Color.Black), contentAlignment = Alignment.Center) {
