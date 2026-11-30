@@ -17,7 +17,8 @@ dependencyResolutionManagement {
         google()
         mavenCentral()
         maven {
-            url = uri("https://artifactory-external.vkpartner.ru/artifactory/maven")
+            // Рабочий репозиторий RuStore SDK (старый vkpartner отдаёт 404).
+            url = uri("https://nexus-external.rustore.ru/repository/maven-rustore-exposed")
             // SEC-12: сторонний репозиторий отдаёт только артефакты RuStore SDK,
             // а не любые группы (защита от dependency confusion).
             content { includeGroupByRegex("ru\\.rustore\\.sdk.*") }
