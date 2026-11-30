@@ -2,7 +2,6 @@ package com.example.slideshow
 
 import android.app.Application
 import android.os.Build
-import android.provider.Settings
 import coil.ImageLoader
 import coil.ImageLoaderFactory
 import coil.decode.ImageDecoderDecoder
@@ -25,26 +24,16 @@ class SlideShowApplication : Application(), ImageLoaderFactory {
         if (sdkKey.isNotEmpty()) {
             MyTracker.setDebugMode(BuildConfig.DEBUG)
 
-            // Параметры трекера: для RuStore (не Google Play) передаём android_id —
-            // SDK не собирает его автоматически. Согласно политике, android_id не
-            // должен комбинироваться с GAID, поэтому ключ доступен только в
-            // сборках, размещаемых вне Google Play.
-            MyTracker.getTrackerParams()
-                .setCustomParam("android_id", getAndroidId())
-
-            // Конфигурация трекера: события отправляются после установки/обновления
-            // сразу (forcing period — 1 день), далее — раз в 15 минут (буферизация).
+            // SEC-09: постоянный ANDROID_ID больше не передаётся в трекер.
+            // Он не нужен для атрибуции RuStore и создавал скрытый идентификатор
+            // пользователя без согласия. Конфигурация трекера остаётся прежней:
+            // события отправляются после установки/обновления сразу, далее раз
+            // в 15 минут (буферизация).
             MyTracker.getTrackerConfig()
                 .setForcingPeriod(86400)
 
             MyTracker.initTracker(sdkKey, this)
         }
-    }
-
-    private fun getAndroidId(): String? = try {
-        Settings.Secure.getString(contentResolver, Settings.Secure.ANDROID_ID)
-    } catch (e: Throwable) {
-        null
     }
 
     // Анимированные GIF на Android 9+ через ImageDecoder; на более старых —
