@@ -44,7 +44,7 @@ class HeicDecoder(
 
     override suspend fun decode(): DecodeResult = withContext(Dispatchers.Default) {
         try {
-            val declaredLength = source.fileOrNull()?.length() ?: 0L
+            val declaredLength = source.fileOrNull()?.toFile()?.length() ?: 0L
             if (declaredLength > MAX_HEIC_BYTES) {
                 throw IllegalStateException("HEIC file too large: $declaredLength bytes")
             }

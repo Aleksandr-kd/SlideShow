@@ -8,6 +8,7 @@ import android.provider.OpenableColumns
 import android.util.Log
 import androidx.core.content.edit
 import androidx.documentfile.provider.DocumentFile
+import coil.annotation.ExperimentalCoilApi
 import coil.imageLoader
 import coil.memory.MemoryCache
 import java.io.File
@@ -387,6 +388,7 @@ class ImageRepository(private val context: Context) {
         saveUris(getUris().filterNot { it == uri })
     }
 
+    @OptIn(ExperimentalCoilApi::class)
     fun clear() {
         getUris().forEach { uri ->
             deleteInternalCopy(uri)
@@ -401,6 +403,7 @@ class ImageRepository(private val context: Context) {
 
     // Ключи кэша задаются явно как uri.toString() в GridImage и SlideshowScreen,
     // поэтому инвалидация по этому ключу гарантированно попадает в нужную запись.
+    @OptIn(ExperimentalCoilApi::class)
     private fun invalidateImageCaches(uri: Uri) {
         val key = uri.toString()
         runCatching { context.imageLoader.memoryCache?.remove(MemoryCache.Key(key)) }
