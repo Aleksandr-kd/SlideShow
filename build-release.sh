@@ -8,6 +8,28 @@ APK="$PROJ/app/build/outputs/apk/release/app-release.apk"
 # GraalVM JDK ломает jlink в AGP; используем обычный OpenJDK 17 (Homebrew).
 export JAVA_HOME="${JAVA_HOME:-/opt/homebrew/opt/openjdk@17}"
 
+# SEC-01: секреты подписи не хранятся в репозитории. Они лежат во внешнем
+# файле (~/.config/slideshow/signing.env, права 600) или приходят из CI secrets.
+SIGNING_ENV="${SLIDESHOW_SIGNING_ENV:-$HOME/.config/slideshow/signing.env}"
+if [ -f "$SIGNING_ENV" ]; then
+    PERM=$(stat -f "%Lp" "$SIGNING_ENV" 2>/dev/null || stat -c "%a" "$SIGNING_ENV")
+    if [ "$PERM" != "600" ]; then
+        echo "ОШИБКА: $SIGNING_ENV имеет права $PERM, нужны 600 (содержит пароль keystore)."
+        echo "Выполни: chmod 600 \"$SIGNING_ENV\""
+        exit 1
+    fi
+    # shellcheck disable=SC1090
+    set -a; . "$SIGNING_ENV"; set +a
+fi
+
+for VAR in SLIDESHOW_KEYSTORE_FILE SLIDESHOW_KEYSTORE_PASSWORD SLIDESHOW_KEY_ALIAS SLIDESHOW_KEY_PASSWORD; do
+    if [ -z "${!VAR}" ]; then
+        echo "ОШИБКА: не задана переменная $VAR."
+        echo "Заполни $SIGNING_ENV или экспортируй переменные окружения."
+        exit 1
+    fi
+done
+
 cd "$PROJ"
 
 echo "==> Очистка предыдущих сборок..."
@@ -18,8 +40,13 @@ echo "==> Сборка release APK (R8 + shrink + подпись)..."
 
 if [ ! -f "$APK" ]; then
     echo "ОШИБКА: APK не найден: $APK"
-    echo "Проверь keystore.properties или SLIDESHOW_KEYSTORE_* env-переменные."
+    echo "Проверь $SIGNING_ENV (SLIDESHOW_KEYSTORE_* переменные)."
     exit 1
+fi
+
+# Страховка: release-артефакт обязан быть подписан.
+if command -v apksigner >/dev/null 2>&1; then
+    apksigner verify "$APK" || { echo "ОШИБКА: APK не подписан."; exit 1; }
 fi
 
 echo ""

@@ -6,34 +6,34 @@ plugins {
     alias(libs.plugins.kotlin.compose)
 }
 
-val keystorePropertiesFile = rootProject.file("keystore.properties")
-val keystoreProperties = Properties().apply {
-    if (keystorePropertiesFile.exists()) {
-        keystorePropertiesFile.inputStream().use { load(it) }
-    }
-}
+// SEC-01: параметры подписи приходят ТОЛЬКО из окружения (CI secrets или
+// внешний signing.env, который build-release.sh загружает вне репозитория).
+// В проекте больше нет файла keystore.properties с паролями в открытом виде.
+fun secretFrom(envName: String): String? =
+    System.getenv(envName)?.takeIf { it.isNotBlank() }
 
-val myTrackerPropertiesFile = rootProject.file("local.properties")
-val myTrackerKey: String = Properties().apply {
-    if (myTrackerPropertiesFile.exists()) myTrackerPropertiesFile.inputStream().use { load(it) }
-}.getProperty("MYTRACKER_SDK_KEY", "") ?: ""
-
-// Значения подписи читаются из keystore.properties, а при его отсутствии — из
-// env-переменных (CI). Это исключает падение на пустой сборке и случайный
-// выпуск неподписанного release.
-fun secretFrom(name: String, envName: String): String? =
-    keystoreProperties.getProperty(name)?.takeIf { it.isNotBlank() }
-        ?: System.getenv(envName)?.takeIf { it.isNotBlank() }
-
-val releaseStoreFile = secretFrom("storeFile", "SLIDESHOW_KEYSTORE_FILE")
-val releaseStorePassword = secretFrom("storePassword", "SLIDESHOW_KEYSTORE_PASSWORD")
-val releaseKeyAlias = secretFrom("keyAlias", "SLIDESHOW_KEY_ALIAS")
-val releaseKeyPassword = secretFrom("keyPassword", "SLIDESHOW_KEY_PASSWORD")
+val releaseStoreFile = secretFrom("SLIDESHOW_KEYSTORE_FILE")
+val releaseStorePassword = secretFrom("SLIDESHOW_KEYSTORE_PASSWORD")
+val releaseKeyAlias = secretFrom("SLIDESHOW_KEY_ALIAS")
+val releaseKeyPassword = secretFrom("SLIDESHOW_KEY_PASSWORD")
 
 val hasReleaseKeystore = !releaseStoreFile.isNullOrBlank() &&
     !releaseStorePassword.isNullOrBlank() &&
     !releaseKeyAlias.isNullOrBlank() &&
     !releaseKeyPassword.isNullOrBlank()
+
+// SEC-13: ключ трекера — только цифры. Значение не может вырваться из строкового
+// литерала сгенерированного BuildConfig.java (кавычки/слэши/переводы строк).
+val myTrackerPropertiesFile = rootProject.file("local.properties")
+val rawTrackerKey: String = Properties().apply {
+    if (myTrackerPropertiesFile.exists()) myTrackerPropertiesFile.inputStream().use { load(it) }
+}.getProperty("MYTRACKER_SDK_KEY", "").orEmpty().trim()
+
+val myTrackerKey: String = rawTrackerKey.also {
+    require(it.isEmpty() || it.matches(Regex("\\d{6,32}"))) {
+        "MYTRACKER_SDK_KEY must contain 6..32 digits only"
+    }
+}
 
 android {
     namespace = "com.example.slideshow"
@@ -72,7 +72,7 @@ android {
             } else {
                 // Тихо выпустить неподписанный APK хуже, чем громко предупредить.
                 println("WARNING: Release signing is not configured. APK will be UNSIGNED. " +
-                    "Provide keystore.properties or SLIDESHOW_KEYSTORE_* env vars.")
+                    "Provide SLIDESHOW_KEYSTORE_* env vars (see build-release.sh).")
             }
         }
     }
