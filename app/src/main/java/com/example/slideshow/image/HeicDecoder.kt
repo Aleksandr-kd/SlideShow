@@ -1,7 +1,12 @@
 package com.example.slideshow.image
 
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.ImageDecoder
 import android.graphics.drawable.BitmapDrawable
+import android.os.Build
+import android.util.Log
+import androidx.annotation.RequiresApi
 import coil.ImageLoader
 import coil.decode.DecodeResult
 import coil.decode.Decoder
@@ -12,6 +17,7 @@ import coil.size.Dimension
 import coil.size.Size
 import com.aliyun.libheif.HeifInfo
 import com.aliyun.libheif.HeifNative
+import java.nio.ByteBuffer
 import java.util.Locale
 import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
@@ -29,13 +35,40 @@ import kotlinx.coroutines.withContext
  * Декодер захватывает ТОЛЬКО HEIC/HEIF. Прочие форматы (включая AVIF) идут
  * стандартным путём Coil и не затрагиваются.
  */
+private const val TAG = "HeicDecoder"
+
+// SEC-04: жёсткий лимит на размер входного файла (защита от гигантского файла
+// с флешки). Верхняя граница динамическая: не больше четверти heap, иначе
+// чтение файла в память само по себе уронит процесс.
+private const val MAX_HEIC_BYTES = 128L * 1024 * 1024
+
+// Санити-потолок на заявленные в контейнере размеры. 300 МП — выше любого
+// реального сенсора (200–250 МП); заголовок 60000x60000 (3.6 ГП) поддельный.
+private const val MAX_SANE_PIXELS = 300_000_000L
+
+private fun maxInputBytes(): Long =
+    minOf(MAX_HEIC_BYTES, Runtime.getRuntime().maxMemory() / 4)
+        .coerceAtLeast(16L * 1024 * 1024)
+
 /**
- * SEC-04: жёсткие лимиты для недоверенных файлов (флешка, чужое фото).
- * Размер и число пикселей проверяются ДО выделения памяти, чтобы crafted-HEIC
- * с заголовком 60000x60000 не приводил к OOM/крашу приложения.
+ * Сколько пикселей libheif может декодировать в полном размере одновременно
+ * с масштабированной копией. libheif умеет декодировать только в полный размер,
+ * поэтому бюджет считаем от heap: ~40% доступной памяти на полный ARGB-битмап
+ * (4 байта/пиксель). Всё, что не влезает, уходит системному декодеру с
+ * сэмплированием — так показываются и 48, и 200 МП.
  */
-private const val MAX_HEIC_BYTES = 64L * 1024 * 1024
-private const val MAX_HEIC_PIXELS = 40_000_000L
+private fun fullDecodePixelBudget(inputBytesSize: Int): Long {
+    val maxHeap = Runtime.getRuntime().maxMemory()
+    val available = (maxHeap - inputBytesSize).coerceAtLeast(maxHeap / 4)
+    return (available * 2 / 5 / 4).coerceAtLeast(1_000_000L)
+}
+
+/** Бюджет на итоговый (уже уменьшенный) битмап для системного декодера. */
+private fun resultPixelBudget(): Long =
+    (Runtime.getRuntime().maxMemory() / 6 / 4).coerceAtLeast(1_000_000L)
+
+/** Потолок длинной стороны, если Coil вообще не передал целевой размер. */
+private const val MAX_UNDEFINED_TARGET = 4096
 
 class HeicDecoder(
     private val source: ImageSource,
@@ -44,19 +77,39 @@ class HeicDecoder(
 
     override suspend fun decode(): DecodeResult = withContext(Dispatchers.Default) {
         try {
-            val declaredLength = source.fileOrNull()?.toFile()?.length() ?: 0L
-            if (declaredLength > MAX_HEIC_BYTES) {
-                throw IllegalStateException("HEIC file too large: $declaredLength bytes")
+            val inputBytes = readInput()
+            try {
+                decodeWithLibheif(inputBytes)
+            } catch (e: Exception) {
+                // Диагностика (убрать перед публикацией): причина отказа libheif.
+                // Имя файла/URI не логируем — только тип ошибки и размеры.
+                Log.w(TAG, "libheif failed (${e.javaClass.simpleName}: ${e.message}), trying platform decoder")
+                // libheif может не осилить отдельные варианты контейнера
+                // (10-bit, aux-изображения, uncommon tiling) — не теряем кадр.
+                decodeWithPlatform(inputBytes)
             }
-            val inputBytes = source.source().readByteArray()
-            if (inputBytes.isEmpty()) throw IllegalStateException("HEIC empty input")
-            if (inputBytes.size > MAX_HEIC_BYTES) {
-                throw IllegalStateException("HEIC file too large: ${inputBytes.size} bytes")
-            }
-            decodeWithLibheif(inputBytes)
+        } catch (e: Throwable) {
+            // Диагностика (убрать перед публикацией): кадр не отрисован, причина.
+            Log.w(TAG, "HEIC decode failed: ${e.javaClass.simpleName}: ${e.message}")
+            if (e is OutOfMemoryError) throw IllegalStateException("HEIC out of memory", e)
+            throw e
         } finally {
             source.close()
         }
+    }
+
+    private fun readInput(): ByteArray {
+        val declaredLength = source.fileOrNull()?.toFile()?.length() ?: 0L
+        val limit = maxInputBytes()
+        if (declaredLength > limit) {
+            throw IllegalStateException("HEIC file too large: $declaredLength bytes")
+        }
+        val inputBytes = source.source().readByteArray()
+        if (inputBytes.isEmpty()) throw IllegalStateException("HEIC empty input")
+        if (inputBytes.size > limit) {
+            throw IllegalStateException("HEIC file too large: ${inputBytes.size} bytes")
+        }
+        return inputBytes
     }
 
     private fun decodeWithLibheif(inputBytes: ByteArray): DecodeResult {
@@ -73,23 +126,25 @@ class HeicDecoder(
         val srcWidth = frames[0].width
         val srcHeight = frames[0].height
         if (srcWidth <= 0 || srcHeight <= 0) throw IllegalStateException("HEIC invalid size")
-        // SEC-04: пиксельный бюджет. 40 МП — с запасом выше любого реального фото,
-        // но исключает аллокации на гигабайты из поддельного заголовка.
-        if (srcWidth.toLong() * srcHeight.toLong() > MAX_HEIC_PIXELS) {
-            throw IllegalStateException("HEIC dimensions exceed limit: ${srcWidth}x${srcHeight}")
+
+        val pixels = srcWidth.toLong() * srcHeight.toLong()
+        // SEC-04: поддельный заголовок (гигапиксели) не декодируем вообще.
+        if (pixels > MAX_SANE_PIXELS) {
+            throw IllegalStateException("HEIC dimensions are not plausible: ${srcWidth}x${srcHeight}")
         }
 
-        // Запрашиваемый размер: целевой декод. libheif декодирует в полный размер,
-        // поэтому декодируем full-size, затем смасштабируем до target, чтобы в кэш
-        // не попадал гигантский full-res битмап.
-        val targetWidth = options.size.resolveWidth(srcWidth)
-        val targetHeight = options.size.resolveHeight(srcHeight)
-        val decodeScale = if (targetWidth >= srcWidth && targetHeight >= srcHeight) 1f else {
-            minOf(targetWidth.toFloat() / srcWidth, targetHeight.toFloat() / srcHeight)
+        val (outWidth, outHeight) = resolveOutputSize(srcWidth, srcHeight)
+
+        // Полноразмерный декод возможен только если битмап влезает в память.
+        // Для 48/200 МП libheif не умеет сэмплировать — отдаём системному.
+        val budget = fullDecodePixelBudget(inputBytes.size)
+        if (pixels > budget) {
+            Log.i(TAG, "HEIC ${srcWidth}x${srcHeight} ($pixels px) > budget $budget px, sampling via platform")
+            // Целевой размер пересчитываем в decodeWithPlatform: он умеет
+            // ограничить кадр, если Coil не передал размер вообще.
+            return decodeWithPlatform(inputBytes, srcWidth to srcHeight)
         }
 
-        // Декодируем в требуемый масштаб: если нужно уменьшить — сначала full-res,
-        // затем scale. (libheif не умеет сэмплить при декоде.)
         val fullBitmap = try {
             Bitmap.createBitmap(srcWidth, srcHeight, Bitmap.Config.ARGB_8888)
         } catch (e: OutOfMemoryError) {
@@ -101,11 +156,9 @@ class HeicDecoder(
             throw IllegalStateException("libheif decode failed")
         }
 
-        val result = if (decodeScale < 1f) {
-            val newW = (srcWidth * decodeScale).roundToInt().coerceAtLeast(1)
-            val newH = (srcHeight * decodeScale).roundToInt().coerceAtLeast(1)
+        val result = if (outWidth != srcWidth || outHeight != srcHeight) {
             val scaled = try {
-                Bitmap.createScaledBitmap(fullBitmap, newW, newH, /* filter = */ true)
+                Bitmap.createScaledBitmap(fullBitmap, outWidth, outHeight, /* filter = */ true)
             } catch (e: OutOfMemoryError) {
                 fullBitmap.recycle()
                 throw IllegalStateException("HEIC scaling failed", e)
@@ -118,6 +171,120 @@ class HeicDecoder(
 
         val sampled = result.width != srcWidth || result.height != srcHeight
         return DecodeResult(BitmapDrawable(options.context.resources, result), isSampled = sampled)
+    }
+
+    /**
+     * Системный декодер с сэмплированием: единственный путь для кадров, которые
+     * libheif физически не может декодировать без гигантской аллокации
+     * (48 МП, 200 МП). Итоговый битмап ограничен размером экрана/ячейки.
+     */
+    private fun decodeWithPlatform(
+        inputBytes: ByteArray,
+        knownSize: Pair<Int, Int>? = null,
+        knownTarget: Pair<Int, Int>? = null,
+    ): DecodeResult {
+        val src = knownSize ?: readBounds(inputBytes)
+            ?: throw IllegalStateException("Unable to read image bounds")
+        val target = knownTarget ?: safeOutputSize(src.first, src.second)
+        val outWidth = target.first
+        val outHeight = target.second
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            runCatching { decodeWithImageDecoder(inputBytes, outWidth, outHeight) }
+                .onFailure { Log.w(TAG, "ImageDecoder failed: ${it.javaClass.simpleName}: ${it.message}") }
+                .getOrNull()
+                ?.let { bmp ->
+                    return DecodeResult(BitmapDrawable(options.context.resources, bmp), isSampled = true)
+                }
+        }
+
+        val bmp = decodeWithBitmapFactory(inputBytes, outWidth, outHeight)
+            ?: throw IllegalStateException("Platform HEIC decode failed")
+        return DecodeResult(BitmapDrawable(options.context.resources, bmp), isSampled = true)
+    }
+
+    @RequiresApi(Build.VERSION_CODES.P)
+    private fun decodeWithImageDecoder(inputBytes: ByteArray, outWidth: Int, outHeight: Int): Bitmap {
+        val imageSource = ImageDecoder.createSource(ByteBuffer.wrap(inputBytes))
+        return ImageDecoder.decodeBitmap(imageSource) { decoder, _, _ ->
+            // Аппаратный аллокатор, если доступен: 200 МП в software слишком долго.
+            decoder.allocator = ImageDecoder.ALLOCATOR_DEFAULT
+            decoder.isMutableRequired = false
+            decoder.setTargetSize(outWidth, outHeight)
+        }
+    }
+
+    private fun decodeWithBitmapFactory(inputBytes: ByteArray, outWidth: Int, outHeight: Int): Bitmap? {
+        val src = readBounds(inputBytes) ?: return null
+        // Не опускаемся ниже 4x пикселей цели: крупный сэмпл + точный ресайз
+        // фильтром дают заметно лучшую детализацию, чем максимально грубый декод.
+        val targetPixels = outWidth.toLong() * outHeight.toLong() * 4
+        var sample = 1
+        while (sample < 32) {
+            val w = src.first / (sample * 2)
+            val h = src.second / (sample * 2)
+            if (w <= 0 || h <= 0 || w.toLong() * h.toLong() <= targetPixels) break
+            sample *= 2
+        }
+        val opts = BitmapFactory.Options().apply {
+            inSampleSize = sample
+            inPreferredConfig = Bitmap.Config.ARGB_8888
+        }
+        val raw = runCatching {
+            BitmapFactory.decodeByteArray(inputBytes, 0, inputBytes.size, opts)
+        }.getOrNull() ?: return null
+        if (raw.width == outWidth && raw.height == outHeight) return raw
+        val scaled = runCatching {
+            Bitmap.createScaledBitmap(raw, outWidth, outHeight, /* filter = */ true)
+        }.getOrNull()
+        if (scaled != null && scaled !== raw) raw.recycle()
+        return scaled ?: raw
+    }
+
+    private fun readBounds(inputBytes: ByteArray): Pair<Int, Int>? {
+        val opts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeByteArray(inputBytes, 0, inputBytes.size, opts)
+        return if (opts.outWidth > 0 && opts.outHeight > 0) opts.outWidth to opts.outHeight else null
+    }
+
+    /** Размер вывода по запросу Coil (не апскейлим). */
+    private fun resolveOutputSize(srcWidth: Int, srcHeight: Int): Pair<Int, Int> {
+        val targetWidth = options.size.resolveWidth(srcWidth)
+        val targetHeight = options.size.resolveHeight(srcHeight)
+        val scale = if (targetWidth >= srcWidth && targetHeight >= srcHeight) 1f else {
+            minOf(targetWidth.toFloat() / srcWidth, targetHeight.toFloat() / srcHeight)
+        }
+        return if (scale < 1f) {
+            (srcWidth * scale).roundToInt().coerceAtLeast(1) to
+                (srcHeight * scale).roundToInt().coerceAtLeast(1)
+        } else {
+            srcWidth to srcHeight
+        }
+    }
+
+    /**
+     * Целевой размер для системного декодера с защитой от «размер не задан»:
+     * если Coil не передал целевой размер, огромный кадр всё равно уменьшаем
+     * до безопасного бюджета, иначе сэмплирование бессмысленно.
+     */
+    private fun safeOutputSize(srcWidth: Int, srcHeight: Int): Pair<Int, Int> {
+        val undefined = options.size.width is Dimension.Undefined &&
+            options.size.height is Dimension.Undefined
+        if (undefined) {
+            val longSide = maxOf(srcWidth, srcHeight)
+            if (longSide > MAX_UNDEFINED_TARGET) {
+                val k = MAX_UNDEFINED_TARGET.toFloat() / longSide
+                return (srcWidth * k).roundToInt().coerceAtLeast(1) to
+                    (srcHeight * k).roundToInt().coerceAtLeast(1)
+            }
+        }
+        val (w0, h0) = resolveOutputSize(srcWidth, srcHeight)
+        val limit = resultPixelBudget()
+        val pixels = w0.toLong() * h0.toLong()
+        if (pixels <= limit) return w0 to h0
+        val k = kotlin.math.sqrt(limit.toDouble() / pixels)
+        return (w0 * k).roundToInt().coerceAtLeast(1) to
+            (h0 * k).roundToInt().coerceAtLeast(1)
     }
 
     class Factory : Decoder.Factory {
