@@ -26,7 +26,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
@@ -153,6 +155,8 @@ fun SelectionScreen(
         selectedUris = emptySet()
     }
 
+    val gridState = rememberLazyGridState()
+
     // Системная кнопка «назад» на главном экране должна закрывать приложение.
     // Без этого NavHost перехватывает Back и Activity остаётся на белом экране.
     BackHandler {
@@ -220,10 +224,12 @@ fun SelectionScreen(
                     .weight(1f)
             ) {
                 LazyVerticalGrid(
+                    state = gridState,
                     columns = GridCells.Adaptive(cellSize),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    contentPadding = PaddingValues(bottom = 88.dp)
+                    contentPadding = PaddingValues(bottom = 88.dp),
+                    modifier = Modifier.fillMaxSize()
                 ) {
                     if (uiState.images.isEmpty()) {
                         item(span = { GridItemSpan(maxLineSpan) }) {

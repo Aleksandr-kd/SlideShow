@@ -17,6 +17,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -54,6 +56,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -112,6 +115,16 @@ fun SettingsScreen(
 ) {
     val settings by viewModel.settings.collectAsState()
 
+    val scrollState = rememberScrollState()
+    var interfaceExpanded by remember { mutableStateOf(false) }
+
+    LaunchedEffect(interfaceExpanded) {
+        if (interfaceExpanded) {
+            // Автоскролл к низу: секция «Настройки интерфейса» раскрыта — показать её содержимое.
+            scrollState.animateScrollTo(scrollState.maxValue)
+        }
+    }
+
     Scaffold(
         topBar = {
             TopAppBar(
@@ -127,7 +140,7 @@ fun SettingsScreen(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .verticalScroll(rememberScrollState())
+                .verticalScroll(scrollState)
                 .padding(padding)
                 .padding(horizontal = 16.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
@@ -266,7 +279,6 @@ fun SettingsScreen(
             }
 
             // Настройки интерфейса — свёрнутая секция внизу.
-            var interfaceExpanded by remember { mutableStateOf(false) }
             SettingsCard {
                 Row(
                     modifier = Modifier

@@ -20,6 +20,7 @@ import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -45,6 +46,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import kotlin.math.abs
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Size
@@ -267,14 +269,29 @@ fun SlideshowScreen(
             .fillMaxSize()
             .background(Color.Black)
             .pointerInput(Unit) {
+                var dragAccum = 0f
+                detectHorizontalDragGestures(
+                    onDragStart = { dragAccum = 0f },
+                    onHorizontalDrag = { change, dragAmount ->
+                        change.consume()
+                        dragAccum += dragAmount
+                    },
+                    onDragEnd = {
+                        val threshold = 100f
+                        when {
+                            dragAccum <= -threshold -> { viewModel.next(); controlsInteraction++ }
+                            dragAccum >= threshold -> { viewModel.previous(); controlsInteraction++ }
+                        }
+                        dragAccum = 0f
+                    },
+                    onDragCancel = { dragAccum = 0f }
+                )
+            }
+            .pointerInput(Unit) {
                 detectTapGestures {
                     val willShow = !controlsVisible
                     controlsVisible = willShow
                     controlsInteraction++
-                    // Тап служит только для переключения контролов. При показе — снова
-                    // прячем системные бары, чтобы интерфейс слайд-шоу оставался в
-                    // immersive и SystemUI не «перехватывал» жесты. Гасим их только
-                    // при переключении, а не на каждый тап (redundant-вызов убран).
                     controller?.hide(WindowInsetsCompat.Type.systemBars())
                 }
             }
