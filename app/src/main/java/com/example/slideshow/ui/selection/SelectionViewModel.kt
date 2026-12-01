@@ -4,7 +4,9 @@ import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.slideshow.data.ImageRepository
+import com.example.slideshow.data.MusicRepository
 import com.example.slideshow.data.SettingsRepository
+import com.example.slideshow.model.MusicConfig
 import com.example.slideshow.model.SlideshowSession
 import com.example.slideshow.model.StartButtonPosition
 import kotlinx.coroutines.Dispatchers
@@ -27,12 +29,15 @@ data class SelectionUiState(
     // True, если есть сохранённая сессия слайд-шоу с ТЕМ ЖЕ набором фото —
     // при запуске показать диалог «Продолжить с того места / Начать заново».
     val canResume: Boolean = false,
-    val startButtonPosition: StartButtonPosition = StartButtonPosition.CENTER
+    val startButtonPosition: StartButtonPosition = StartButtonPosition.CENTER,
+    // Третья плитка и второй вопрос диалога запуска читают одно и то же состояние.
+    val music: MusicConfig = MusicConfig()
 )
 
 class SelectionViewModel(
     private val imageRepository: ImageRepository,
-    private val settingsRepository: SettingsRepository
+    private val settingsRepository: SettingsRepository,
+    private val musicRepository: MusicRepository
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(
@@ -59,6 +64,10 @@ class SelectionViewModel(
             .onEach { settings ->
                 _uiState.update { it.copy(startButtonPosition = settings.startButtonPosition) }
             }
+            .launchIn(viewModelScope)
+
+        settingsRepository.musicConfig
+            .onEach { config -> _uiState.update { it.copy(music = config) } }
             .launchIn(viewModelScope)
 
         refreshResumeState()
@@ -126,5 +135,23 @@ class SelectionViewModel(
                 withContext(Dispatchers.IO) { imageRepository.clear() }
             }
         }
+    }
+
+    // Музыка не имеет отношения к мьютексу фотографий: она меняет отдельный
+    // DataStore-ключ и не может перетирать список изображений.
+    fun setMusicFile(uri: Uri) {
+        viewModelScope.launch {
+            runCatching { withContext(Dispatchers.IO) { musicRepository.setSingleTrack(uri) } }
+        }
+    }
+
+    fun clearMusic() {
+        viewModelScope.launch {
+            runCatching { withContext(Dispatchers.IO) { musicRepository.clear() } }
+        }
+    }
+
+    fun setMusicEnabled(enabled: Boolean) {
+        viewModelScope.launch { settingsRepository.setMusicEnabled(enabled) }
     }
 }

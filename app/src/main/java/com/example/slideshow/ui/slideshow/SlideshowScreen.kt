@@ -33,6 +33,8 @@ import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.SkipPrevious
+import androidx.compose.material.icons.automirrored.filled.VolumeOff
+import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Surface
@@ -114,9 +116,9 @@ fun SlideshowScreen(
         onDispose {
             activity?.window?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
             controller?.show(WindowInsetsCompat.Type.systemBars())
-            // Фиксируем снимок сессии, когда экран закрывают (назад / выход),
-            // чтобы при следующем запуске можно было предложить «Продолжить».
-            viewModel.persistSession()
+            // Фиксируем снимок сессии и останавливаем музыку, когда экран закрывают.
+            // Повторный вызов из onBack идемпотентен.
+            viewModel.onExit()
         }
     }
 
@@ -413,6 +415,19 @@ fun SlideshowScreen(
                             }
                             IconButton(onClick = { viewModel.next(); controlsInteraction++ }) {
                                 Icon(Icons.Filled.SkipNext, contentDescription = stringResource(R.string.slideshow_next), tint = Color.White)
+                            }
+                            // Кнопка музыки появляется только когда трек выбран.
+                            // Один тап — mute/unmute без выхода из слайд-шоу.
+                            if (state.music.hasMusic) {
+                                IconButton(onClick = { viewModel.toggleMusic(); controlsInteraction++ }) {
+                                    Icon(
+                                        if (state.music.enabled) Icons.AutoMirrored.Filled.VolumeUp else Icons.AutoMirrored.Filled.VolumeOff,
+                                        contentDescription = stringResource(
+                                            if (state.music.enabled) R.string.slideshow_music_off else R.string.slideshow_music_on
+                                        ),
+                                        tint = Color.White
+                                    )
+                                }
                             }
                         }
                     }

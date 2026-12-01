@@ -23,10 +23,11 @@ import com.example.slideshow.ui.slideshow.SlideshowViewModel
 
 object Routes {
     const val SELECTION = "selection"
-    const val SLIDESHOW = "slideshow?resume={resume}"
+    const val SLIDESHOW = "slideshow?resume={resume}&music={music}"
     const val SETTINGS = "settings"
 
-    fun slideshow(resume: Boolean) = "slideshow?resume=$resume"
+    fun slideshow(resume: Boolean, music: Boolean) =
+        "slideshow?resume=$resume&music=$music"
 }
 
 @Composable
@@ -44,8 +45,8 @@ fun SlideShowApp() {
                 val vm: SelectionViewModel = viewModel(factory = factory)
                 SelectionScreen(
                     viewModel = vm,
-                    onStartSlideshow = { resume ->
-                        navController.navigate(Routes.slideshow(resume)) {
+                    onStartSlideshow = { resume, music ->
+                        navController.navigate(Routes.slideshow(resume, music)) {
                             launchSingleTop = true
                         }
                     },
@@ -54,16 +55,23 @@ fun SlideShowApp() {
             }
             composable(
                 route = Routes.SLIDESHOW,
-                arguments = listOf(navArgument("resume") { type = NavType.BoolType; defaultValue = false })
+                arguments = listOf(
+                    navArgument("resume") { type = NavType.BoolType; defaultValue = false },
+                    navArgument("music") { type = NavType.BoolType; defaultValue = true }
+                )
             ) { entry ->
                 val resume = entry.arguments?.getBoolean("resume") ?: false
+                val music = entry.arguments?.getBoolean("music") ?: true
                 val vm: SlideshowViewModel = viewModel(factory = factory)
-                // Если юзер выбрал «Продолжить» — восстанавливаем позицию из сессии.
-                LaunchedEffect(Unit) { if (resume) vm.resumeFromLastSession() }
+                // Второй вопрос диалога запуска: решение про музыку применяем до старта.
+                LaunchedEffect(Unit) {
+                    vm.setMusicEnabledForSession(music)
+                    if (resume) vm.resumeFromLastSession()
+                }
                 SlideshowScreen(
                     viewModel = vm,
                     onBack = {
-                        vm.persistSession()
+                        vm.onExit()
                         navController.popBackStack()
                     }
                 )

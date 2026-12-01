@@ -3,8 +3,10 @@ package com.example.slideshow.ui.slideshow
 import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.slideshow.audio.MusicController
 import com.example.slideshow.data.ImageRepository
 import com.example.slideshow.data.SettingsRepository
+import com.example.slideshow.model.MusicConfig
 import com.example.slideshow.model.PlayOrder
 import com.example.slideshow.model.TransitionMode
 import kotlinx.coroutines.CoroutineScope
@@ -32,7 +34,8 @@ data class SlideshowUiState(
     val speedMs: Long = 3000L,
     val playOrder: PlayOrder = PlayOrder.SEQUENTIAL,
     val transition: TransitionMode = TransitionMode.CROSSFADE,
-    val playing: Boolean = true
+    val playing: Boolean = true,
+    val music: MusicConfig = MusicConfig()
 ) {
     val current: Uri? get() = images.getOrNull(order.getOrNull(position) ?: 0)
     val next: Uri?
@@ -58,7 +61,8 @@ private const val WAIT_NEXT_FRAME_TIMEOUT_MS = 1500L
 
 class SlideshowViewModel(
     private val imageRepository: ImageRepository,
-    private val settingsRepository: SettingsRepository
+    private val settingsRepository: SettingsRepository,
+    private val musicController: MusicController
 ) : ViewModel() {
 
     // Сериализует доступ к playJob, чтобы исключить гонку между коллектором
@@ -156,6 +160,17 @@ class SlideshowViewModel(
                 restartTimer()
             }
         }
+
+        // Музыка подчинена состоянию показа: конфиг из DataStore применяем к плееру,
+        // но само желание играть определяется флагом playing (see setPlaying).
+        settingsRepository.musicConfig
+            .onEach { config ->
+                musicController.configure(config)
+                _uiState.update { it.copy(music = config) }
+                syncMusic()
+            }
+            .launchIn(viewModelScope)
+
         syncTimer()
     }
 
@@ -167,7 +182,38 @@ class SlideshowViewModel(
     // атомарно под мьютексом (без окна «старый job жив, новый уже создан»).
     private fun setPlaying(playing: Boolean) {
         _uiState.update { it.copy(playing = playing) }
+        syncMusic()
         syncTimer()
+    }
+
+    // Единственное место, где решается «играть или нет»: музыка звучит только
+    // когда идёт показ (playing) и пользователь не выключил её в этом сеансе.
+    private fun syncMusic() {
+        if (_uiState.value.playing && _uiState.value.music.enabled) {
+            musicController.play()
+        } else {
+            musicController.pause()
+        }
+    }
+
+    // Второй вопрос диалога запуска: пользователь явно решает, играть ли музыка
+    // в этом показе. Значение сразу уходит в плеер и сохраняется в DataStore.
+    fun setMusicEnabledForSession(enabled: Boolean) {
+        musicController.setEnabled(enabled)
+        _uiState.update { it.copy(music = it.music.copy(enabled = enabled)) }
+        syncMusic()
+        viewModelScope.launch { settingsRepository.setMusicEnabled(enabled) }
+    }
+
+    // Кнопка динамика в контролах слайд-шоу — быстрый mute/unmute без выхода.
+    fun toggleMusic() {
+        setMusicEnabledForSession(!_uiState.value.music.enabled)
+    }
+
+    // Выход из слайд-шоу: звук обязан stopped, даже если экран закрыли свайпом/назад.
+    fun onExit() {
+        musicController.stop()
+        persistSession()
     }
 
     // SEC-14: при сворачивании приложения показ встаёт на паузу, а не листает
@@ -315,6 +361,7 @@ class SlideshowViewModel(
     }
 
     override fun onCleared() {
+        musicController.stop()
         persistSession()
         persistScope.cancel()
         super.onCleared()

@@ -1,11 +1,16 @@
 package com.example.slideshow.data
 
 import android.content.Context
+import android.net.Uri
+import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.example.slideshow.model.MusicConfig
+import com.example.slideshow.model.MusicSourceKind
+import com.example.slideshow.model.MusicTrack
 import com.example.slideshow.model.PlayOrder
 import com.example.slideshow.model.Settings
 import com.example.slideshow.model.SlideshowSession
@@ -16,6 +21,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import org.json.JSONArray
+import org.json.JSONObject
 
 private val Context.dataStore by preferencesDataStore(name = "settings")
 
@@ -27,6 +33,12 @@ class SettingsRepository(private val context: Context) {
         val THEME = stringPreferencesKey("theme")
         val TRANSITION = stringPreferencesKey("transition")
         val START_BUTTON_POSITION = stringPreferencesKey("start_button_position")
+
+        // Фоновая музыка: один общий формат для одного трека и для папки.
+        val MUSIC_ENABLED = booleanPreferencesKey("music_enabled")
+        val MUSIC_KIND = stringPreferencesKey("music_kind")
+        val MUSIC_TRACKS = stringPreferencesKey("music_tracks")
+        val MUSIC_SHUFFLE = booleanPreferencesKey("music_shuffle")
 
         val SLIDESHOW_URIS = stringPreferencesKey("slideshow_uris")
         val SLIDESHOW_POSITION = intPreferencesKey("slideshow_position")
@@ -42,6 +54,66 @@ class SettingsRepository(private val context: Context) {
             transition = parseTransition(prefs[Keys.TRANSITION]),
             startButtonPosition = parseStartButtonPosition(prefs[Keys.START_BUTTON_POSITION])
         )
+    }
+
+    // ---- Фоновая музыка ----
+
+    val musicConfig: Flow<MusicConfig> = context.dataStore.data.map { prefs ->
+        MusicConfig(
+            kind = prefs[Keys.MUSIC_KIND]?.let { value ->
+                MusicSourceKind.entries.firstOrNull { it.name == value }
+            },
+            tracks = parseMusicTracks(prefs[Keys.MUSIC_TRACKS]),
+            enabled = prefs[Keys.MUSIC_ENABLED] ?: true,
+            shuffle = prefs[Keys.MUSIC_SHUFFLE] ?: false
+        )
+    }
+
+    suspend fun getMusicConfig(): MusicConfig = musicConfig.first()
+
+    suspend fun setMusicConfig(config: MusicConfig) {
+        context.dataStore.edit { prefs ->
+            prefs[Keys.MUSIC_ENABLED] = config.enabled
+            prefs[Keys.MUSIC_SHUFFLE] = config.shuffle
+            if (config.kind == null || config.tracks.isEmpty()) {
+                prefs.remove(Keys.MUSIC_KIND)
+                prefs.remove(Keys.MUSIC_TRACKS)
+            } else {
+                prefs[Keys.MUSIC_KIND] = config.kind.name
+                prefs[Keys.MUSIC_TRACKS] = JSONArray().apply {
+                    config.tracks.forEach { track ->
+                        put(
+                            JSONObject()
+                                .put("uri", track.uri.toString())
+                                .put("name", track.name)
+                        )
+                    }
+                }.toString()
+            }
+        }
+    }
+
+    suspend fun setMusicEnabled(enabled: Boolean) {
+        context.dataStore.edit { it[Keys.MUSIC_ENABLED] = enabled }
+    }
+
+    suspend fun setMusicShuffle(shuffle: Boolean) {
+        context.dataStore.edit { it[Keys.MUSIC_SHUFFLE] = shuffle }
+    }
+
+    private fun parseMusicTracks(raw: String?): List<MusicTrack> {
+        if (raw.isNullOrEmpty()) return emptyList()
+        return runCatching {
+            val arr = JSONArray(raw)
+            buildList {
+                for (i in 0 until arr.length()) {
+                    val obj = arr.getJSONObject(i)
+                    val uri = runCatching { Uri.parse(obj.getString("uri")) }.getOrNull() ?: continue
+                    val name = obj.optString("name").ifEmpty { uri.lastPathSegment ?: "Трек" }
+                    add(MusicTrack(uri = uri, name = name))
+                }
+            }
+        }.getOrDefault(emptyList())
     }
 
     suspend fun setSpeed(speedMs: Long) {

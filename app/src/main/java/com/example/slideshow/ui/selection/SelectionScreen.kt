@@ -34,6 +34,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.DeleteSweep
+import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Usb
@@ -43,6 +44,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -50,10 +52,12 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -71,6 +75,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import com.example.slideshow.R
+import com.example.slideshow.model.MusicConfig
 import com.example.slideshow.model.StartButtonPosition
 import androidx.compose.material3.windowsizeclass.ExperimentalMaterial3WindowSizeClassApi
 import androidx.compose.material3.windowsizeclass.WindowWidthSizeClass
@@ -97,7 +102,7 @@ import kotlin.math.roundToInt
 @Composable
 fun SelectionScreen(
     viewModel: SelectionViewModel,
-    onStartSlideshow: (resume: Boolean) -> Unit,
+    onStartSlideshow: (resume: Boolean, music: Boolean) -> Unit,
     onOpenSettings: () -> Unit
 ) {
     val uiState by viewModel.uiState.collectAsState()
@@ -132,12 +137,23 @@ fun SelectionScreen(
         }
     }
 
+    // Третья плитка: SAF-выбор одного аудиофайла. Копирование и валидацию
+    // формата делает MusicRepository, Compose здесь только запускает выбор.
+    val musicPicker = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri -> if (uri != null) viewModel.setMusicFile(uri) }
+
     // Выбранные для удаления фото (Set из строковых URI, сохраняется при повороте).
     var selectedUris by rememberSaveable { mutableStateOf(setOf<String>()) }
 
     // Диалог «Продолжить с того места / Начать заново» при повторном запуске
     // слайд-шоу с тем же набором фотографий.
     var showResumeDialog by remember { mutableStateOf(false) }
+    // Второй вопрос диалога: решение про музыку для конкретного запуска.
+    var dialogMusicEnabled by remember { mutableStateOf(true) }
+    LaunchedEffect(showResumeDialog) {
+        if (showResumeDialog) dialogMusicEnabled = uiState.music.enabled
+    }
 
     // Bottom sheet «Просмотреть выбранное» — сетка выделенных фото, где можно
     // быстро снять выделение или удалить отдельные кадры.
@@ -211,7 +227,10 @@ fun SelectionScreen(
                                 PickerRow(
                                     photoPicker = photoPicker,
                                     usbPicker = usbPicker,
-                                    isWide = isWide
+                                    isWide = isWide,
+                                    musicConfig = uiState.music,
+                                    onPickMusic = { musicPicker.launch(arrayOf("audio/*")) },
+                                    onClearMusic = { viewModel.clearMusic() }
                                 )
                                 if (uiState.images.isNotEmpty()) {
                                     ManagePanel(
@@ -273,7 +292,7 @@ fun SelectionScreen(
             Button(
                 onClick = {
                     if (uiState.canResume) showResumeDialog = true
-                    else onStartSlideshow(false)
+                    else onStartSlideshow(false, uiState.music.enabled)
                 },
                 enabled = uiState.images.isNotEmpty(),
                 modifier = Modifier
@@ -316,17 +335,45 @@ fun SelectionScreen(
         AlertDialog(
             onDismissRequest = { showResumeDialog = false },
             title = { Text(stringResource(R.string.resume_title)) },
-            text = { Text(stringResource(R.string.resume_message)) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    // Вопрос 1 — про продолжение показа (как и раньше).
+                    Text(stringResource(R.string.resume_message))
+                    // Вопрос 2 — про музыку. Показываем только если трек выбран,
+                    // иначе не дёргаем пользователя лишним переключателем.
+                    val track = uiState.music.tracks.firstOrNull()
+                    if (track != null) {
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                        Text(
+                            text = stringResource(R.string.resume_music_label, track.name),
+                            style = MaterialTheme.typography.bodyMedium
+                        )
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Switch(
+                                checked = dialogMusicEnabled,
+                                onCheckedChange = { dialogMusicEnabled = it }
+                            )
+                            Spacer(Modifier.width(8.dp))
+                            Text(
+                                stringResource(
+                                    if (dialogMusicEnabled) R.string.resume_music_on else R.string.resume_music_off
+                                ),
+                                style = MaterialTheme.typography.bodySmall
+                            )
+                        }
+                    }
+                }
+            },
             confirmButton = {
                 TextButton(onClick = {
                     showResumeDialog = false
-                    onStartSlideshow(true)
+                    onStartSlideshow(true, dialogMusicEnabled)
                 }) { Text(stringResource(R.string.resume_continue)) }
             },
             dismissButton = {
                 TextButton(onClick = {
                     showResumeDialog = false
-                    onStartSlideshow(false)
+                    onStartSlideshow(false, dialogMusicEnabled)
                 }) { Text(stringResource(R.string.resume_restart)) }
             }
         )
@@ -418,7 +465,10 @@ private fun LoadingIndicator(count: Int) {
 private fun PickerRow(
     photoPicker: androidx.activity.result.ActivityResultLauncher<PickVisualMediaRequest>,
     usbPicker: androidx.activity.result.ActivityResultLauncher<android.net.Uri?>,
-    isWide: Boolean
+    isWide: Boolean,
+    musicConfig: MusicConfig,
+    onPickMusic: () -> Unit,
+    onClearMusic: () -> Unit
 ) {
     Row(
         modifier = Modifier
@@ -456,6 +506,87 @@ private fun PickerRow(
                 label = stringResource(R.string.selection_usb),
                 hint = stringResource(R.string.selection_usb_hint),
                 vertical = !isWide
+            )
+        }
+        // Третья плитка. Крестик поверх кнопки убирает трек, не открывая SAF.
+        Box(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxHeight()
+        ) {
+            OutlinedButton(
+                onClick = onPickMusic,
+                modifier = Modifier.fillMaxSize(),
+                shape = RoundedCornerShape(24.dp)
+            ) {
+                MusicPickerContent(config = musicConfig, isWide = isWide)
+            }
+            if (musicConfig.hasMusic) {
+                IconButton(
+                    onClick = onClearMusic,
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .size(32.dp)
+                ) {
+                    Icon(
+                        Icons.Filled.Close,
+                        contentDescription = stringResource(R.string.selection_music_clear),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(16.dp)
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MusicPickerContent(config: MusicConfig, isWide: Boolean) {
+    val label = stringResource(R.string.selection_music)
+    val hint = config.tracks.firstOrNull()?.name
+        ?: stringResource(R.string.selection_music_hint)
+    if (isWide) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(
+                Icons.Filled.MusicNote,
+                contentDescription = null,
+                modifier = Modifier.size(32.dp)
+            )
+            Spacer(Modifier.width(12.dp))
+            Column {
+                Text(label, style = MaterialTheme.typography.titleMedium, maxLines = 1)
+                Text(
+                    hint,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+    } else {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Icon(
+                Icons.Filled.MusicNote,
+                contentDescription = null,
+                modifier = Modifier.size(30.dp)
+            )
+            Spacer(Modifier.height(8.dp))
+            Text(
+                label,
+                style = MaterialTheme.typography.titleMedium,
+                maxLines = 2,
+                textAlign = TextAlign.Center
+            )
+            Spacer(Modifier.height(2.dp))
+            Text(
+                hint,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.heightIn(min = 20.dp)
             )
         }
     }

@@ -16,6 +16,7 @@ lifecycleRuntimeCompose = "2.8.7"
 rustoreAppUpdate = "6.0.0"
 myTracker = "3.3.2"
 libheif = "1.0.1"
+media3 = "1.5.1"
 
 [libraries]
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
@@ -40,6 +41,7 @@ androidx-documentfile = { group = "androidx.documentfile", name = "documentfile"
 rustore-appupdate = { group = "ru.rustore.sdk", name = "appupdate", version.ref = "rustoreAppUpdate" }
 mytracker-sdk = { group = "com.my.tracker", name = "mytracker-sdk", version.ref = "myTracker" }
 libheif = { group = "com.aliyun", name = "libheif", version.ref = "libheif" }
+androidx-media3-exoplayer = { group = "androidx.media3", name = "media3-exoplayer", version.ref = "media3" }
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }

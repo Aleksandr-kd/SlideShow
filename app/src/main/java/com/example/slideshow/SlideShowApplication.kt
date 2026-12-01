@@ -8,7 +8,9 @@ import coil.decode.ImageDecoderDecoder
 import coil.decode.SvgDecoder
 import coil.disk.DiskCache
 import coil.memory.MemoryCache
+import com.example.slideshow.audio.MusicController
 import com.example.slideshow.data.ImageRepository
+import com.example.slideshow.data.MusicRepository
 import com.example.slideshow.data.SettingsRepository
 import com.example.slideshow.image.HeicDecoder
 import com.my.tracker.MyTracker
@@ -17,6 +19,8 @@ class SlideShowApplication : Application(), ImageLoaderFactory {
 
     val settingsRepository: SettingsRepository by lazy { SettingsRepository(this) }
     val imageRepository: ImageRepository by lazy { ImageRepository(this) }
+    val musicRepository: MusicRepository by lazy { MusicRepository(this, settingsRepository) }
+    val musicController: MusicController by lazy { MusicController(this) }
 
     override fun onCreate() {
         super.onCreate()

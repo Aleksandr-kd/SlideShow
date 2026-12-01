@@ -111,5 +111,6 @@ dependencies {
     implementation(libs.rustore.appupdate)
     implementation(libs.mytracker.sdk)
     implementation(libs.libheif)
+    implementation(libs.androidx.media3.exoplayer)
     debugImplementation(libs.androidx.ui.tooling)
 }

@@ -17,6 +17,9 @@
     <string name="selection_loading_batch">Загружается…</string>
     <string name="selection_gallery_hint">Выбрать фото</string>
     <string name="selection_usb_hint">Выбрать папку</string>
+    <string name="selection_music">Фоновая музыка</string>
+    <string name="selection_music_hint">Выбрать трек</string>
+    <string name="selection_music_clear">Убрать музыку</string>
     <string name="action_delete">Удалить</string>
 
     <!-- Settings -->
@@ -51,10 +54,15 @@
     <string name="slideshow_previous">Предыдущий</string>
     <string name="slideshow_next">Следующий</string>
     <string name="slideshow_counter">%1$d / %2$d</string>
+    <string name="slideshow_music_on">Включить музыку</string>
+    <string name="slideshow_music_off">Выключить музыку</string>
 
     <!-- Resume session -->
     <string name="resume_title">Продолжить слайд-шоу?</string>
     <string name="resume_message">Начать показ заново или продолжить с того кадра, на котором вы остановились?</string>
     <string name="resume_continue">Продолжить</string>
     <string name="resume_restart">Начать заново</string>
+    <string name="resume_music_label">Фоновая музыка: %1$s</string>
+    <string name="resume_music_on">Играть во время показа</string>
+    <string name="resume_music_off">Без музыки</string>
 </resources>
