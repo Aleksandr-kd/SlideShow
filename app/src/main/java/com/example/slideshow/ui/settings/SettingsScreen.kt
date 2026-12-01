@@ -188,7 +188,6 @@ fun SettingsScreen(
                                     contentDescription = stringResource(R.string.settings_speed_edit)
                                 )
                             },
-                            suffix = { Text("сек") },
                             keyboardOptions = KeyboardOptions(
                                 keyboardType = KeyboardType.Number,
                                 imeAction = ImeAction.Done
@@ -201,7 +200,7 @@ fun SettingsScreen(
                                 speedInput = sec.toString()
                                 editingSpeed = false
                             }),
-                            modifier = Modifier.width(112.dp)
+                            modifier = Modifier.width(160.dp)
                         )
                     } else {
                         Surface(
