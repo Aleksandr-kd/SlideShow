@@ -175,136 +175,137 @@ fun SelectionScreen(
             )
         },
         ) { padding ->
-        Column(
+        Box(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding)
-                .padding(horizontal = 16.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            // Верхняя панель управления: единый серый фон отделяет кнопки от сетки фото.
-            // При выделении фото панель расширяется и включает кнопки действий.
-            Surface(
-                shape = RoundedCornerShape(24.dp),
-                color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                modifier = Modifier.fillMaxWidth()
+            // Единый скролл: верхняя панель — первый полноширинный item сетки.
+            // В ландшафте она больше не перекрывает фото и уезжает вверх при скролле.
+            LazyVerticalGrid(
+                state = gridState,
+                columns = GridCells.Adaptive(cellSize),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                contentPadding = PaddingValues(
+                    start = 16.dp, end = 16.dp, top = 12.dp, bottom = 88.dp
+                ),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(horizontal = 0.dp)
             ) {
-                Column(
-                    modifier = Modifier.padding(12.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    PickerRow(
-                        photoPicker = photoPicker,
-                        usbPicker = usbPicker,
-                        isWide = isWide
-                    )
-                    if (uiState.images.isNotEmpty()) {
-                        ManagePanel(
-                            selectedCount = selectedUris.size,
-                            totalCount = uiState.images.size,
-                            deleteSelected = deleteSelected,
-                            clearSelection = { selectedUris = emptySet() },
-                            deleteAll = {
-                                viewModel.clearAll()
-                                selectedUris = emptySet()
+                item(span = { GridItemSpan(maxLineSpan) }) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Surface(
+                            shape = RoundedCornerShape(24.dp),
+                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(12.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                PickerRow(
+                                    photoPicker = photoPicker,
+                                    usbPicker = usbPicker,
+                                    isWide = isWide
+                                )
+                                if (uiState.images.isNotEmpty()) {
+                                    ManagePanel(
+                                        selectedCount = selectedUris.size,
+                                        totalCount = uiState.images.size,
+                                        deleteSelected = deleteSelected,
+                                        clearSelection = { selectedUris = emptySet() },
+                                        deleteAll = {
+                                            viewModel.clearAll()
+                                            selectedUris = emptySet()
+                                        },
+                                        onViewSelected = { showSelectedSheet = true }
+                                    )
+                                }
+                            }
+                        }
+                        if (uiState.loading) {
+                            LoadingIndicator(count = uiState.images.size)
+                        }
+                    }
+                }
+                if (uiState.images.isEmpty()) {
+                    item(span = { GridItemSpan(maxLineSpan) }) {
+                        Text(
+                            stringResource(R.string.selection_empty),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(top = 48.dp),
+                            textAlign = TextAlign.Center
+                        )
+                    }
+                } else {
+                    items(uiState.images, key = { it.toString() }) { uri ->
+                        val selected = uri.toString() in selectedUris
+                        GridImage(
+                            uri = uri,
+                            previewSizePx = previewSizePx,
+                            selected = selected,
+                            onTap = {
+                                selectedUris = if (selected) selectedUris - uri.toString()
+                                else selectedUris + uri.toString()
                             },
-                            onViewSelected = { showSelectedSheet = true }
+                            onRemove = {
+                                viewModel.removeImage(uri)
+                                selectedUris = selectedUris - uri.toString()
+                            }
                         )
                     }
                 }
             }
 
-            if (uiState.loading) {
-                LoadingIndicator(count = uiState.images.size)
+            // Кнопка «Запустить» — компактная пилюля, позиция настраивается.
+            val startAlignment = when (uiState.startButtonPosition) {
+                StartButtonPosition.LEFT -> Alignment.BottomStart
+                StartButtonPosition.CENTER -> Alignment.BottomCenter
+                StartButtonPosition.RIGHT -> Alignment.BottomEnd
             }
-
-            Box(
+            Button(
+                onClick = {
+                    if (uiState.canResume) showResumeDialog = true
+                    else onStartSlideshow(false)
+                },
+                enabled = uiState.images.isNotEmpty(),
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f)
+                    .align(startAlignment)
+                    .padding(horizontal = 16.dp, vertical = 16.dp)
+                    .height(56.dp)
+                    .then(
+                        if (uiState.images.isNotEmpty()) {
+                            Modifier.shadow(
+                                elevation = 12.dp,
+                                spotColor = MaterialTheme.colorScheme.primary,
+                                ambientColor = MaterialTheme.colorScheme.primary,
+                                shape = RoundedCornerShape(28.dp),
+                                clip = false
+                            )
+                        } else Modifier
+                    ),
+                shape = RoundedCornerShape(28.dp),
+                contentPadding = PaddingValues(horizontal = 24.dp, vertical = 0.dp)
             ) {
-                LazyVerticalGrid(
-                    state = gridState,
-                    columns = GridCells.Adaptive(cellSize),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    contentPadding = PaddingValues(bottom = 88.dp),
-                    modifier = Modifier.fillMaxSize()
-                ) {
-                    if (uiState.images.isEmpty()) {
-                        item(span = { GridItemSpan(maxLineSpan) }) {
-                            Text(
-                                stringResource(R.string.selection_empty),
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(top = 48.dp),
-                                textAlign = TextAlign.Center
-                            )
-                        }
-                    } else {
-                        items(uiState.images, key = { it.toString() }) { uri ->
-                            val selected = uri.toString() in selectedUris
-                            GridImage(
-                                uri = uri,
-                                previewSizePx = previewSizePx,
-                                selected = selected,
-                                onTap = {
-                                    selectedUris = if (selected) selectedUris - uri.toString()
-                                    else selectedUris + uri.toString()
-                                },
-                                onRemove = {
-                                    viewModel.removeImage(uri)
-                                    selectedUris = selectedUris - uri.toString()
-                                }
-                            )
-                        }
-                    }
-                }
-
-                // Кнопка «Запустить» — компактная пилюля, позиция настраивается.
-                val startAlignment = when (uiState.startButtonPosition) {
-                    StartButtonPosition.LEFT -> Alignment.BottomStart
-                    StartButtonPosition.CENTER -> Alignment.BottomCenter
-                    StartButtonPosition.RIGHT -> Alignment.BottomEnd
-                }
-                Button(
-                    onClick = {
-                        if (uiState.canResume) showResumeDialog = true
-                        else onStartSlideshow(false)
-                    },
-                    enabled = uiState.images.isNotEmpty(),
-                    modifier = Modifier
-                        .align(startAlignment)
-                        .padding(bottom = 16.dp)
-                        .height(56.dp)
-                        .then(
-                            if (uiState.images.isNotEmpty()) {
-                                Modifier.shadow(
-                                    elevation = 12.dp,
-                                    spotColor = MaterialTheme.colorScheme.primary,
-                                    ambientColor = MaterialTheme.colorScheme.primary,
-                                    shape = RoundedCornerShape(28.dp),
-                                    clip = false
-                                )
-                            } else Modifier
-                        ),
-                    shape = RoundedCornerShape(28.dp),
-                    contentPadding = PaddingValues(horizontal = 24.dp, vertical = 0.dp)
-                ) {
-                    Icon(
-                        Icons.Filled.PlayArrow,
-                        contentDescription = null,
-                        modifier = Modifier.size(24.dp)
-                    )
-                    Spacer(Modifier.width(8.dp))
-                    Text(
-                        text = stringResource(R.string.selection_start_slideshow),
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 1
-                    )
-                }
+                Icon(
+                    Icons.Filled.PlayArrow,
+                    contentDescription = null,
+                    modifier = Modifier.size(24.dp)
+                )
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    text = stringResource(R.string.selection_start_slideshow),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1
+                )
             }
         }
     }

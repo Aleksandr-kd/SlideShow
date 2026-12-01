@@ -32,6 +32,7 @@ import androidx.compose.material.icons.automirrored.filled.FormatAlignLeft
 import androidx.compose.material.icons.automirrored.filled.FormatAlignRight
 import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.BlurLinear
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Flip
@@ -117,11 +118,14 @@ fun SettingsScreen(
 
     val scrollState = rememberScrollState()
     var interfaceExpanded by remember { mutableStateOf(false) }
+    // Флаг «нужен скролл к раскрытой секции». Включается по тапу и сбрасывается
+    // после того, как Android измерит выросший контент и обновит maxValue.
+    var scrollToInterface by remember { mutableStateOf(false) }
 
-    LaunchedEffect(interfaceExpanded) {
-        if (interfaceExpanded) {
-            // Автоскролл к низу: секция «Настройки интерфейса» раскрыта — показать её содержимое.
+    LaunchedEffect(scrollToInterface, scrollState.maxValue) {
+        if (scrollToInterface && scrollState.maxValue > 0) {
             scrollState.animateScrollTo(scrollState.maxValue)
+            scrollToInterface = false
         }
     }
 
@@ -178,6 +182,12 @@ fun SettingsScreen(
                                 speedInput = digits
                             },
                             singleLine = true,
+                            trailingIcon = {
+                                Icon(
+                                    Icons.Filled.Edit,
+                                    contentDescription = stringResource(R.string.settings_speed_edit)
+                                )
+                            },
                             suffix = { Text("сек") },
                             keyboardOptions = KeyboardOptions(
                                 keyboardType = KeyboardType.Number,
@@ -199,13 +209,23 @@ fun SettingsScreen(
                             color = MaterialTheme.colorScheme.primary,
                             modifier = Modifier.clickable { editingSpeed = true }
                         ) {
-                            Text(
-                                text = "$displaySeconds сек",
-                                style = MaterialTheme.typography.labelLarge,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onPrimary,
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
-                            )
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                            ) {
+                                Icon(
+                                    Icons.Filled.Edit,
+                                    contentDescription = stringResource(R.string.settings_speed_edit),
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Spacer(Modifier.width(6.dp))
+                                Text(
+                                    text = "$displaySeconds сек",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onPrimary
+                                )
+                            }
                         }
                     }
                 }
@@ -283,7 +303,10 @@ fun SettingsScreen(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clickable { interfaceExpanded = !interfaceExpanded }
+                        .clickable {
+                            interfaceExpanded = !interfaceExpanded
+                            if (interfaceExpanded) scrollToInterface = true
+                        }
                         .padding(vertical = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
