@@ -12,11 +12,11 @@
     <string name="selection_gallery">Галерея</string>
     <string name="selection_usb">Флэшка</string>
     <string name="selection_empty">Нет выбранных изображений</string>
-    <string name="selection_start_slideshow">Запустить слайд-шоу</string>
+    <string name="selection_start_slideshow">Запустить</string>
     <string name="selection_loading">Загружается… %1$d фото</string>
     <string name="selection_loading_batch">Загружается…</string>
     <string name="selection_gallery_hint">Выбрать фото</string>
-    <string name="selection_usb_hint">Все фото из папки</string>
+    <string name="selection_usb_hint">Выбрать папку</string>
     <string name="action_delete">Удалить</string>
 
     <!-- Settings -->
