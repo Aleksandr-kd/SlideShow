@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import com.example.slideshow.data.ImageRepository
 import com.example.slideshow.data.SettingsRepository
 import com.example.slideshow.model.SlideshowSession
+import com.example.slideshow.model.StartButtonPosition
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -25,7 +26,8 @@ data class SelectionUiState(
     val loading: Boolean = false,
     // True, если есть сохранённая сессия слайд-шоу с ТЕМ ЖЕ набором фото —
     // при запуске показать диалог «Продолжить с того места / Начать заново».
-    val canResume: Boolean = false
+    val canResume: Boolean = false,
+    val startButtonPosition: StartButtonPosition = StartButtonPosition.CENTER
 )
 
 class SelectionViewModel(
@@ -48,10 +50,15 @@ class SelectionViewModel(
 
     init {
         // Подписка на изменения репозитория: любые добавления/удаления/чистки
-        // обновляют экран автоматически. Обновляем только если ещё не добавили
-        // новых картинок вручную, иначе перезапись потеряет свежие добавления.
+        // обновляют экран автоматически.
         imageRepository.observeUris()
             .onEach { uris -> _uiState.update { it.copy(images = uris.distinct()) } }
+            .launchIn(viewModelScope)
+
+        settingsRepository.settings
+            .onEach { settings ->
+                _uiState.update { it.copy(startButtonPosition = settings.startButtonPosition) }
+            }
             .launchIn(viewModelScope)
 
         refreshResumeState()
@@ -59,8 +66,6 @@ class SelectionViewModel(
         viewModelScope.launch {
             mutationMutex.withLock {
                 val valid = withContext(Dispatchers.IO) { imageRepository.retainReadableUris() }
-                // Обновляем только если ещё не добавили новых картинок, иначе перезапись
-                // потеряет свежие добавления.
                 _uiState.update { if (it.images.isEmpty()) it.copy(images = valid) else it }
             }
             refreshCanResume()

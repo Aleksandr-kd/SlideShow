@@ -69,6 +69,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import com.example.slideshow.R
+import com.example.slideshow.model.StartButtonPosition
 import androidx.compose.material3.windowsizeclass.ExperimentalMaterial3WindowSizeClassApi
 import androidx.compose.material3.windowsizeclass.WindowWidthSizeClass
 import androidx.compose.material3.windowsizeclass.calculateWindowSizeClass
@@ -174,11 +175,41 @@ fun SelectionScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding)
-                .padding(horizontal = 16.dp, vertical = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            // Индикатор обхода выбранной папки: список наполняется порциями,
-            // но приложение уже отзывчиво (не «зависший чёрный экран»).
+            // Верхняя панель управления: единый серый фон отделяет кнопки от сетки фото.
+            // При выделении фото панель расширяется и включает кнопки действий.
+            Surface(
+                shape = RoundedCornerShape(24.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(
+                    modifier = Modifier.padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    PickerRow(
+                        photoPicker = photoPicker,
+                        usbPicker = usbPicker,
+                        isWide = isWide
+                    )
+                    if (uiState.images.isNotEmpty()) {
+                        ManagePanel(
+                            selectedCount = selectedUris.size,
+                            totalCount = uiState.images.size,
+                            deleteSelected = deleteSelected,
+                            clearSelection = { selectedUris = emptySet() },
+                            deleteAll = {
+                                viewModel.clearAll()
+                                selectedUris = emptySet()
+                            },
+                            onViewSelected = { showSelectedSheet = true }
+                        )
+                    }
+                }
+            }
+
             if (uiState.loading) {
                 LoadingIndicator(count = uiState.images.size)
             }
@@ -188,41 +219,12 @@ fun SelectionScreen(
                     .fillMaxWidth()
                     .weight(1f)
             ) {
-                // Превью декодируется в размер ячейки (в px), а не в полное
-                // разрешение оригинала: миниатюра на экране всё равно не бывает
-                // больше ячейки, а декод 12–50 МП на каждую плитку — огромный
-                // холостой расход CPU/памяти. Эффект: сетка из сотен фото
-                // отрисовывается кратно быстрее без потери качества миниатюры.
                 LazyVerticalGrid(
                     columns = GridCells.Adaptive(cellSize),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    contentPadding = PaddingValues(bottom = 96.dp)
+                    contentPadding = PaddingValues(bottom = 88.dp)
                 ) {
-                    // Кнопки выбора (Галерея/Флэшка) — первый item, всегда видны, скрываются при скролле
-                    item(span = { GridItemSpan(maxLineSpan) }) {
-                        PickerRow(
-                            photoPicker = photoPicker,
-                            usbPicker = usbPicker,
-                            isWide = isWide
-                        )
-                    }
-                    // Панель управления выделением — сразу под подписями кнопок.
-                    if (uiState.images.isNotEmpty()) {
-                        item(span = { GridItemSpan(maxLineSpan) }) {
-                            ManagePanel(
-                                selectedCount = selectedUris.size,
-                                totalCount = uiState.images.size,
-                                deleteSelected = deleteSelected,
-                                clearSelection = { selectedUris = emptySet() },
-                                deleteAll = {
-                                    viewModel.clearAll()
-                                    selectedUris = emptySet()
-                                },
-                                onViewSelected = { showSelectedSheet = true }
-                            )
-                        }
-                    }
                     if (uiState.images.isEmpty()) {
                         item(span = { GridItemSpan(maxLineSpan) }) {
                             Text(
@@ -247,9 +249,6 @@ fun SelectionScreen(
                                 },
                                 onRemove = {
                                     viewModel.removeImage(uri)
-                                    // Удалённое фото должно исчезнуть из выделения, иначе
-                                    // счётчик «N/M» застрянет на старом N (было 1/900 → стало 1/899,
-                                    // хотя крестик удалил именно выделенную фотку).
                                     selectedUris = selectedUris - uri.toString()
                                 }
                             )
@@ -257,7 +256,12 @@ fun SelectionScreen(
                     }
                 }
 
-                // Кнопка «Запустить слайд-шоу» (закреплена внизу)
+                // Кнопка «Запустить» — компактная пилюля, позиция настраивается.
+                val startAlignment = when (uiState.startButtonPosition) {
+                    StartButtonPosition.LEFT -> Alignment.BottomStart
+                    StartButtonPosition.CENTER -> Alignment.BottomCenter
+                    StartButtonPosition.RIGHT -> Alignment.BottomEnd
+                }
                 Button(
                     onClick = {
                         if (uiState.canResume) showResumeDialog = true
@@ -265,42 +269,34 @@ fun SelectionScreen(
                     },
                     enabled = uiState.images.isNotEmpty(),
                     modifier = Modifier
-                        .align(Alignment.BottomCenter)
+                        .align(startAlignment)
                         .padding(bottom = 16.dp)
-                        .then(
-                            if (isWide) {
-                                Modifier
-                                    .fillMaxWidth(0.5f)
-                                    .height(72.dp)
-                            } else {
-                                Modifier
-                                    .sizeIn(minWidth = 200.dp, minHeight = 56.dp)
-                            }
-                        )
+                        .height(56.dp)
                         .then(
                             if (uiState.images.isNotEmpty()) {
                                 Modifier.shadow(
-                                    elevation = 16.dp,
+                                    elevation = 12.dp,
                                     spotColor = MaterialTheme.colorScheme.primary,
                                     ambientColor = MaterialTheme.colorScheme.primary,
-                                    shape = RoundedCornerShape(if (isWide) 36.dp else 28.dp),
+                                    shape = RoundedCornerShape(28.dp),
                                     clip = false
                                 )
                             } else Modifier
                         ),
-                    shape = RoundedCornerShape(if (isWide) 36.dp else 28.dp)
+                    shape = RoundedCornerShape(28.dp),
+                    contentPadding = PaddingValues(horizontal = 24.dp, vertical = 0.dp)
                 ) {
                     Icon(
                         Icons.Filled.PlayArrow,
                         contentDescription = null,
-                        modifier = Modifier.size(if (isWide) 28.dp else 24.dp)
+                        modifier = Modifier.size(24.dp)
                     )
                     Spacer(Modifier.width(8.dp))
                     Text(
                         text = stringResource(R.string.selection_start_slideshow),
-                        style = if (isWide) MaterialTheme.typography.titleLarge
-                                else MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1
                     )
                 }
             }
@@ -478,35 +474,26 @@ private fun ManagePanel(
         return
     }
 
-    // При выделении — панель-карточка, 2×2 сетка кнопок одинаковой ширины:
-    //   левый столбец: [Снять выделение] [Просмотреть выбранное]
-    //   правый столбец: [Удалить выбранные] [Удалить всё]
-    Surface(
-        shape = RoundedCornerShape(20.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-        modifier = Modifier.fillMaxWidth()
+    // При выделении панель расширяется: кнопки действий появляются на том же
+    // сером фоне верхнего блока (фон задаёт родительский Surface).
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(4.dp)
     ) {
-        Column(
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp)
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            // Строка 1: [Снять выделение + счётчик] [Удалить выбранные]
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                ClearSelectionButton(clearSelection, selectedCount, totalCount, Modifier.weight(1f))
-                DeleteSelectedButton(deleteSelected, Modifier.weight(1f))
-            }
-            // Строка 2: [Просмотреть выбранное] [Удалить всё]
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                ViewSelectedButton(onViewSelected, Modifier.weight(1f))
-                DeleteAllButton(deleteAll, Modifier.weight(1f))
-            }
+            ClearSelectionButton(clearSelection, selectedCount, totalCount, Modifier.weight(1f))
+            DeleteSelectedButton(deleteSelected, Modifier.weight(1f))
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            ViewSelectedButton(onViewSelected, Modifier.weight(1f))
+            DeleteAllButton(deleteAll, Modifier.weight(1f))
         }
     }
 }

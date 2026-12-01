@@ -9,6 +9,7 @@ import androidx.datastore.preferences.preferencesDataStore
 import com.example.slideshow.model.PlayOrder
 import com.example.slideshow.model.Settings
 import com.example.slideshow.model.SlideshowSession
+import com.example.slideshow.model.StartButtonPosition
 import com.example.slideshow.model.ThemeMode
 import com.example.slideshow.model.TransitionMode
 import kotlinx.coroutines.flow.Flow
@@ -25,6 +26,7 @@ class SettingsRepository(private val context: Context) {
         val PLAY_ORDER = stringPreferencesKey("play_order")
         val THEME = stringPreferencesKey("theme")
         val TRANSITION = stringPreferencesKey("transition")
+        val START_BUTTON_POSITION = stringPreferencesKey("start_button_position")
 
         val SLIDESHOW_URIS = stringPreferencesKey("slideshow_uris")
         val SLIDESHOW_POSITION = intPreferencesKey("slideshow_position")
@@ -34,15 +36,16 @@ class SettingsRepository(private val context: Context) {
 
     val settings: Flow<Settings> = context.dataStore.data.map { prefs ->
         Settings(
-            speedMs = prefs[Keys.SPEED_MS] ?: 3000L,
+            speedMs = (prefs[Keys.SPEED_MS] ?: 3000L).coerceIn(MIN_SPEED_MS, MAX_SPEED_MS),
             playOrder = parsePlayOrder(prefs[Keys.PLAY_ORDER]),
             theme = parseTheme(prefs[Keys.THEME]),
-            transition = parseTransition(prefs[Keys.TRANSITION])
+            transition = parseTransition(prefs[Keys.TRANSITION]),
+            startButtonPosition = parseStartButtonPosition(prefs[Keys.START_BUTTON_POSITION])
         )
     }
 
     suspend fun setSpeed(speedMs: Long) {
-        context.dataStore.edit { it[Keys.SPEED_MS] = speedMs }
+        context.dataStore.edit { it[Keys.SPEED_MS] = speedMs.coerceIn(MIN_SPEED_MS, MAX_SPEED_MS) }
     }
 
     suspend fun setPlayOrder(order: PlayOrder) {
@@ -57,6 +60,10 @@ class SettingsRepository(private val context: Context) {
         context.dataStore.edit { it[Keys.TRANSITION] = transition.name }
     }
 
+    suspend fun setStartButtonPosition(position: StartButtonPosition) {
+        context.dataStore.edit { it[Keys.START_BUTTON_POSITION] = position.name }
+    }
+
     private fun parsePlayOrder(value: String?): PlayOrder =
         PlayOrder.entries.firstOrNull { it.name == value } ?: PlayOrder.SEQUENTIAL
 
@@ -65,6 +72,14 @@ class SettingsRepository(private val context: Context) {
 
     private fun parseTransition(value: String?): TransitionMode =
         TransitionMode.entries.firstOrNull { it.name == value } ?: TransitionMode.CROSSFADE
+
+    private fun parseStartButtonPosition(value: String?): StartButtonPosition =
+        StartButtonPosition.entries.firstOrNull { it.name == value } ?: StartButtonPosition.CENTER
+
+    companion object {
+        const val MIN_SPEED_MS = 1_000L
+        const val MAX_SPEED_MS = 999_000L
+    }
 
     // ---- Сессия слайд-шоу (для «продолжить с того места») ----
 

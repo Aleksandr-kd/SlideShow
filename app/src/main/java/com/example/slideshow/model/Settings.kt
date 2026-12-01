@@ -21,11 +21,18 @@ enum class TransitionMode {
     FLIP
 }
 
+enum class StartButtonPosition {
+    LEFT,
+    CENTER,
+    RIGHT
+}
+
 data class Settings(
     val speedMs: Long = 3000L,
     val playOrder: PlayOrder = PlayOrder.SEQUENTIAL,
     val theme: ThemeMode = ThemeMode.SYSTEM,
-    val transition: TransitionMode = TransitionMode.CROSSFADE
+    val transition: TransitionMode = TransitionMode.CROSSFADE,
+    val startButtonPosition: StartButtonPosition = StartButtonPosition.CENTER
 )
 
 // Снимок последней сессии слайд-шоу: набор URI, на котором остановились,

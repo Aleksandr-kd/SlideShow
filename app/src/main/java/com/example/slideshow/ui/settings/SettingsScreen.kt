@@ -1,6 +1,8 @@
 package com.example.slideshow.ui.settings
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -18,18 +20,26 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.material.icons.automirrored.filled.FormatAlignLeft
+import androidx.compose.material.icons.automirrored.filled.FormatAlignRight
+import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.BlurLinear
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Flip
+import androidx.compose.material.icons.filled.FormatAlignCenter
 import androidx.compose.material.icons.filled.Image
-import androidx.compose.material.icons.filled.List
 import androidx.compose.material.icons.filled.NightsStay
 import androidx.compose.material.icons.filled.SettingsBrightness
 import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material.icons.filled.Speed
+import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.WbSunny
 import androidx.compose.material.icons.filled.ZoomIn
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -37,6 +47,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
@@ -46,6 +57,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -56,13 +68,17 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.example.slideshow.R
+import com.example.slideshow.data.SettingsRepository
 import com.example.slideshow.model.PlayOrder
+import com.example.slideshow.model.StartButtonPosition
 import com.example.slideshow.model.ThemeMode
 import com.example.slideshow.model.TransitionMode
 import kotlin.math.roundToInt
@@ -116,13 +132,19 @@ fun SettingsScreen(
                 .padding(horizontal = 16.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            // Скорость показа — карточка со слайдером и текущим значением.
+            // Скорость показа — слайдер + ручной ввод (до 3 цифр, сек).
             SettingsCard {
                 var sliderIndex by remember(settings.speedMs) {
                     mutableFloatStateOf(speedIndex(settings.speedMs).toFloat())
                 }
+                var editingSpeed by remember { mutableStateOf(false) }
+                var speedInput by remember(settings.speedMs) {
+                    mutableStateOf(((settings.speedMs / 1000L).coerceAtLeast(1)).toString())
+                }
                 val i = sliderIndex.roundToInt().coerceIn(0, speedOptions.lastIndex)
                 val selectedSpeed = speedOptions[i].first
+                val displaySeconds = (settings.speedMs / 1000L).coerceIn(1L, 999L)
+
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -135,46 +157,65 @@ fun SettingsScreen(
                         fontWeight = FontWeight.SemiBold,
                         modifier = Modifier.weight(1f)
                     )
-                    // Бейдж текущего значения — насыщенный фиолетовый.
-                    Surface(
-                        shape = RoundedCornerShape(14.dp),
-                        color = MaterialTheme.colorScheme.primary
-                    ) {
-                        Text(
-                            text = "${(selectedSpeed / 1000.0).roundToInt()} сек",
-                            style = MaterialTheme.typography.labelLarge,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onPrimary,
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                    if (editingSpeed) {
+                        OutlinedTextField(
+                            value = speedInput,
+                            onValueChange = { input ->
+                                val digits = input.filter { it.isDigit() }.take(3)
+                                speedInput = digits
+                            },
+                            singleLine = true,
+                            suffix = { Text("сек") },
+                            keyboardOptions = KeyboardOptions(
+                                keyboardType = KeyboardType.Number,
+                                imeAction = ImeAction.Done
+                            ),
+                            keyboardActions = KeyboardActions(onDone = {
+                                val sec = speedInput.toLongOrNull()
+                                    ?.coerceIn(1L, 999L)
+                                    ?: displaySeconds
+                                viewModel.setSpeed(sec * 1000L)
+                                speedInput = sec.toString()
+                                editingSpeed = false
+                            }),
+                            modifier = Modifier.width(112.dp)
                         )
+                    } else {
+                        Surface(
+                            shape = RoundedCornerShape(14.dp),
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.clickable { editingSpeed = true }
+                        ) {
+                            Text(
+                                text = "$displaySeconds сек",
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onPrimary,
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                            )
+                        }
                     }
                 }
                 SpeedSlider(
                     value = sliderIndex,
                     onValueChange = { sliderIndex = it },
                     onValueChangeFinished = {
-                        // Читаем индекс через getter remembered-состояния, а НЕ через
-                        // захваченную при композиции val i: pointerInput слайдера
-                        // держит устаревшее замыкание, иначе сохранялось бы начальное
-                        // значение (скорость «сбрасывалась» на 3 сек).
                         val idx = sliderIndex.roundToInt().coerceIn(0, speedOptions.lastIndex)
-                        viewModel.setSpeed(speedOptions[idx].first)
+                        val ms = speedOptions[idx].first
+                        viewModel.setSpeed(ms)
+                        speedInput = (ms / 1000L).toString()
+                        editingSpeed = false
                     },
                     valueCount = speedOptions.size,
                     modifier = Modifier.fillMaxWidth()
                 )
-                // Подписи значений: каждая занимает равную долю, текст по центру.
-                // Позиции ползунка в SpeedSlider рассчитаны по тем же долям, поэтому
-                // кружок всегда стоит ровно по середине подписи.
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    speedOptions.forEach { (_, label) ->
+                Row(modifier = Modifier.fillMaxWidth()) {
+                    speedOptions.forEach { (ms, label) ->
                         Text(
                             text = label,
                             style = MaterialTheme.typography.labelMedium,
                             textAlign = TextAlign.Center,
-                            color = if (speedOptions[i].second == label)
+                            color = if (selectedSpeed == ms)
                                 MaterialTheme.colorScheme.primary
                             else MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.weight(1f)
@@ -187,7 +228,7 @@ fun SettingsScreen(
             SettingsSection(stringResource(R.string.settings_play_order)) {
                 SettingsRadioRow(
                     label = stringResource(R.string.settings_order_sequential),
-                    icon = Icons.Filled.List,
+                    icon = Icons.AutoMirrored.Filled.List,
                     selected = settings.playOrder == PlayOrder.SEQUENTIAL
                 ) { viewModel.setPlayOrder(PlayOrder.SEQUENTIAL) }
                 HorizontalDivider(
@@ -224,28 +265,97 @@ fun SettingsScreen(
                 }
             }
 
-            // Тема.
-            SettingsSection(stringResource(R.string.settings_theme)) {
-                ThemeMode.entries.forEachIndexed { index, mode ->
-                    if (index > 0) {
-                        HorizontalDivider(
-                            modifier = Modifier.fillMaxWidth(),
-                            color = MaterialTheme.colorScheme.outlineVariant
+            // Настройки интерфейса — свёрнутая секция внизу.
+            var interfaceExpanded by remember { mutableStateOf(false) }
+            SettingsCard {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { interfaceExpanded = !interfaceExpanded }
+                        .padding(vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    SettingIcon(Icons.Filled.Tune, active = interfaceExpanded)
+                    Text(
+                        stringResource(R.string.settings_interface),
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Icon(
+                        imageVector = if (interfaceExpanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+
+                AnimatedVisibility(visible = interfaceExpanded) {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+
+                        // Тема
+                        Text(
+                            stringResource(R.string.settings_theme),
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(start = 4.dp, top = 4.dp)
                         )
+                        ThemeMode.entries.forEachIndexed { index, mode ->
+                            if (index > 0) {
+                                HorizontalDivider(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    color = MaterialTheme.colorScheme.outlineVariant
+                                )
+                            }
+                            SettingsRadioRow(
+                                label = when (mode) {
+                                    ThemeMode.SYSTEM -> stringResource(R.string.settings_theme_system)
+                                    ThemeMode.LIGHT -> stringResource(R.string.settings_theme_light)
+                                    ThemeMode.DARK -> stringResource(R.string.settings_theme_dark)
+                                },
+                                icon = when (mode) {
+                                    ThemeMode.SYSTEM -> Icons.Filled.SettingsBrightness
+                                    ThemeMode.LIGHT -> Icons.Filled.WbSunny
+                                    ThemeMode.DARK -> Icons.Filled.NightsStay
+                                },
+                                selected = settings.theme == mode
+                            ) { viewModel.setTheme(mode) }
+                        }
+
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+
+                        // Позиция кнопки «Запустить»
+                        Text(
+                            stringResource(R.string.settings_start_button),
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(start = 4.dp, top = 4.dp)
+                        )
+                        StartButtonPosition.entries.forEachIndexed { index, pos ->
+                            if (index > 0) {
+                                HorizontalDivider(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    color = MaterialTheme.colorScheme.outlineVariant
+                                )
+                            }
+                            SettingsRadioRow(
+                                label = when (pos) {
+                                    StartButtonPosition.LEFT -> stringResource(R.string.settings_start_button_left)
+                                    StartButtonPosition.CENTER -> stringResource(R.string.settings_start_button_center)
+                                    StartButtonPosition.RIGHT -> stringResource(R.string.settings_start_button_right)
+                                },
+                                icon = when (pos) {
+                                    StartButtonPosition.LEFT -> Icons.AutoMirrored.Filled.FormatAlignLeft
+                                    StartButtonPosition.CENTER -> Icons.Filled.FormatAlignCenter
+                                    StartButtonPosition.RIGHT -> Icons.AutoMirrored.Filled.FormatAlignRight
+                                },
+                                selected = settings.startButtonPosition == pos
+                            ) { viewModel.setStartButtonPosition(pos) }
+                        }
                     }
-                    SettingsRadioRow(
-                        label = when (mode) {
-                            ThemeMode.SYSTEM -> stringResource(R.string.settings_theme_system)
-                            ThemeMode.LIGHT -> stringResource(R.string.settings_theme_light)
-                            ThemeMode.DARK -> stringResource(R.string.settings_theme_dark)
-                        },
-                        icon = when (mode) {
-                            ThemeMode.SYSTEM -> Icons.Filled.SettingsBrightness
-                            ThemeMode.LIGHT -> Icons.Filled.WbSunny
-                            ThemeMode.DARK -> Icons.Filled.NightsStay
-                        },
-                        selected = settings.theme == mode
-                    ) { viewModel.setTheme(mode) }
                 }
             }
         }

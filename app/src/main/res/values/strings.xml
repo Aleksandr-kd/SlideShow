@@ -32,10 +32,15 @@
     <string name="settings_transition_slide">Сдвиг вбок</string>
     <string name="settings_transition_zoom">Масштаб</string>
     <string name="settings_transition_flip">Вертикально</string>
+    <string name="settings_interface">Настройки интерфейса</string>
     <string name="settings_theme">Тема</string>
     <string name="settings_theme_system">Системная</string>
     <string name="settings_theme_light">Светлая</string>
     <string name="settings_theme_dark">Тёмная</string>
+    <string name="settings_start_button">Кнопка «Запустить»</string>
+    <string name="settings_start_button_left">Слева</string>
+    <string name="settings_start_button_center">По середине</string>
+    <string name="settings_start_button_right">Справа</string>
 
     <!-- Slideshow -->
     <string name="slideshow_no_images">Нет изображений</string>

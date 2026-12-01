@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import com.example.slideshow.data.SettingsRepository
 import com.example.slideshow.model.PlayOrder
 import com.example.slideshow.model.Settings
+import com.example.slideshow.model.StartButtonPosition
 import com.example.slideshow.model.ThemeMode
 import com.example.slideshow.model.TransitionMode
 import kotlinx.coroutines.flow.SharingStarted
@@ -33,5 +34,9 @@ class SettingsViewModel(
 
     fun setTransition(transition: TransitionMode) {
         viewModelScope.launch { settingsRepository.setTransition(transition) }
+    }
+
+    fun setStartButtonPosition(position: StartButtonPosition) {
+        viewModelScope.launch { settingsRepository.setStartButtonPosition(position) }
     }
 }
