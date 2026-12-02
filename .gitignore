@@ -10,6 +10,8 @@ build/
 local.properties
 keystore.properties
 *.keystore
+*.apk
+*.aab
 
 # GigaIDE
 .gigaide/

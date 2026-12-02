@@ -2,7 +2,6 @@ package com.example.slideshow.ui.slideshow
 
 import android.app.Activity
 import android.net.Uri
-import android.util.Log
 import android.view.WindowManager
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
@@ -71,7 +70,6 @@ import coil.compose.AsyncImage
 import coil.compose.SubcomposeAsyncImage
 import coil.imageLoader
 import coil.request.ImageRequest
-import coil.request.ErrorResult
 import com.example.slideshow.R
 import com.example.slideshow.model.TransitionMode
 import kotlin.math.roundToInt
@@ -220,13 +218,6 @@ fun SlideshowScreen(
                 if (ok) {
                     viewModel.onFrameLoaded(missing)
                 } else {
-                    // ДИАГНОСТИКА (временно, убрать перед публикацией): причина,
-                    // по которой кадр не отрисовался. URI/имя файла не логируем.
-                    val err = (result as? ErrorResult)?.throwable
-                    Log.w(
-                        "Slideshow",
-                        "Frame preload failed: ${err?.javaClass?.simpleName}: ${err?.message}"
-                    )
                     // Сбой загрузки: уводим кадр в backoff, чтобы цикл не долбил
                     // один и тот же битый/недоступный uri каждые 50 мс вечно.
                     viewModel.markFrameUnavailable(missing)

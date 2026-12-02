@@ -1,6 +1,7 @@
 package com.example.slideshow.audio
 
 import android.content.Context
+import android.net.Uri
 import android.util.Log
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
@@ -9,6 +10,7 @@ import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
 import com.example.slideshow.model.MusicConfig
+import java.io.File
 
 /**
  * Управляет фоновой музыкой слайд-шоу.
@@ -38,6 +40,7 @@ class MusicController(context: Context) {
     // stop() очищает media items — при следующем запуске их надо загрузить заново,
     // даже если список треков в конфиге не изменился.
     private var mediaReady = false
+    private val musicRoot = File(context.applicationContext.filesDir, "music").canonicalFile
 
     init {
         player.addListener(object : Player.Listener {
@@ -74,18 +77,36 @@ class MusicController(context: Context) {
 
     fun configure(newConfig: MusicConfig) {
         val effective = enabledOverride?.let { newConfig.copy(enabled = it) } ?: newConfig
+        // L-05: даже если DataStore подменён, ExoPlayer не должен открывать
+        // произвольный file/content/http URI. Разрешены только копии внутри
+        // filesDir/music, созданные MusicRepository.
+        val safeTracks = effective.tracks.filter { isAllowedMusicUri(it.uri) }
+        val safeConfig = if (safeTracks.size == effective.tracks.size) {
+            effective
+        } else {
+            effective.copy(tracks = safeTracks)
+        }
         val tracksChanged = !mediaReady ||
-            effective.tracks.map { it.uri } != config.tracks.map { it.uri }
-        config = effective
-        player.shuffleModeEnabled = effective.shuffle
+            safeConfig.tracks.map { it.uri } != config.tracks.map { it.uri }
+        config = safeConfig
+        player.shuffleModeEnabled = safeConfig.shuffle
         if (tracksChanged) {
             consecutiveErrors = 0
             player.stop()
-            player.setMediaItems(effective.tracks.map { MediaItem.fromUri(it.uri) })
-            mediaReady = effective.tracks.isNotEmpty()
+            player.setMediaItems(safeConfig.tracks.map { MediaItem.fromUri(it.uri) })
+            mediaReady = safeConfig.tracks.isNotEmpty()
             if (mediaReady) player.prepare()
         }
         applyState()
+    }
+
+    private fun isAllowedMusicUri(uri: Uri): Boolean {
+        if (uri.scheme != "file") return false
+        val path = uri.path ?: return false
+        return runCatching {
+            val file = File(path).canonicalFile
+            file.parentFile == musicRoot && file.isFile
+        }.getOrDefault(false)
     }
 
     fun setEnabled(enabled: Boolean) {

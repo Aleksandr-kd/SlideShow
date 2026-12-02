@@ -22,6 +22,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.File
 
 private val Context.dataStore by preferencesDataStore(name = "settings")
 
@@ -109,11 +110,25 @@ class SettingsRepository(private val context: Context) {
                 for (i in 0 until arr.length()) {
                     val obj = arr.getJSONObject(i)
                     val uri = runCatching { Uri.parse(obj.getString("uri")) }.getOrNull() ?: continue
+                    // L-05: в DataStore допустимы только внутренние копии музыки.
+                    // Подменённый файл настроек не должен заставить ExoPlayer
+                    // открыть file:///... или http(s)://...
+                    if (!isAllowedMusicUri(uri)) continue
                     val name = obj.optString("name").ifEmpty { uri.lastPathSegment ?: "Трек" }
                     add(MusicTrack(uri = uri, name = name))
                 }
             }
         }.getOrDefault(emptyList())
+    }
+
+    private fun isAllowedMusicUri(uri: Uri): Boolean {
+        if (uri.scheme != "file") return false
+        val path = uri.path ?: return false
+        return runCatching {
+            val root = File(context.filesDir, "music").canonicalFile
+            val file = File(path).canonicalFile
+            file.parentFile == root && file.isFile
+        }.getOrDefault(false)
     }
 
     suspend fun setSpeed(speedMs: Long) {

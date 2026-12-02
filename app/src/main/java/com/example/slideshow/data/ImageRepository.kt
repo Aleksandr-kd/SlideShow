@@ -45,6 +45,20 @@ class ImageRepository(private val context: Context) {
     // Минимальный запас свободного места сверх размера копии.
     private val minFreeSpaceReserve = 16L * 1024 * 1024
 
+    // M-02: общий потолок внутренних копий фото. Провайдер может врать про SIZE,
+    // поэтому одного лимита на файл недостаточно: набор из тысяч копий способен
+    // заполнить /data. Копии синхронизированы, чтобы параллельные копирования
+    // не обходили общий лимит.
+    private val maxTotalCopyBytes = 2L * 1024 * 1024 * 1024
+    private val copyLock = Any()
+
+    // M-03: защита от патологических деревьев. Лимит заметно выше обычных
+    // 500–5000 фото, поэтому нормальные папки не обрезаются.
+    private val maxVisitedEntries = 20_000
+    // Очередь не должна обрезать обход раньше счётчика посещений: иначе
+    // каталог с 6000 записей в одной папке терял бы файлы «хвоста».
+    private val maxQueueSize = maxVisitedEntries
+
     // Размер порции при стриминге обхода дерева: каждые N найденных фото
     // список публикуется в поток, чтобы UI наполнялся постепенно, а не
     // «замирал» до конца обхода флешки.
@@ -167,60 +181,79 @@ class ImageRepository(private val context: Context) {
     }
 
     private fun copyToInternal(uri: Uri): Uri {
-        val input = try {
-            context.contentResolver.openInputStream(uri) ?: return uri
-        } catch (_: Exception) {
-            return uri
-        }
-        val declaredSize = querySize(uri)
-        if (declaredSize != null && declaredSize > maxCopyBytes) {
-            Log.w(TAG, "Файл больше лимита копирования, копия не создаётся")
-            input.close()
-            return uri
-        }
-        val dir = File(context.filesDir, "slideshow").apply { mkdirs() }
-        if (dir.usableSpace < (declaredSize ?: 0L) + minFreeSpaceReserve) {
-            Log.w(TAG, "Недостаточно свободного места для копии, пропуск")
-            input.close()
-            return uri
-        }
-        val ext = validExtension(queryDisplayName(uri))
-        // Стабильное имя из SHA-256 исходного URI: повторное добавление той
-        // же картинки даёт тот же файл и отсеивается как дубликат; коллизии
-        // практически невозможны (в отличие от hashCode).
-        val name = "${sha256(uri.toString()).substring(0, 24)}.$ext"
-        val file = File(dir, name)
-        if (file.exists()) {
-            input.close()
-            return Uri.fromFile(file)
-        }
-        // Пишем во временный файл и публикуем атомарным rename: если копия
-        // оборвётся, в списке не останется «полузаписанного» битого файла.
-        val tmp = File(dir, "$name.tmp")
-        return try {
-            var written = 0L
-            tmp.outputStream().use { outs ->
-                val buffer = ByteArray(64 * 1024)
-                while (true) {
-                    val read = input.read(buffer)
-                    if (read < 0) break
-                    written += read
-                    // SEC-06: жёсткий лимит, даже если провайдер соврал про SIZE.
-                    if (written > maxCopyBytes) throw IOException("copy size limit exceeded")
-                    outs.write(buffer, 0, read)
-                }
+        return synchronized(copyLock) {
+            val input = try {
+                context.contentResolver.openInputStream(uri) ?: return@synchronized uri
+            } catch (_: Exception) {
+                return@synchronized uri
             }
-            if (tmp.renameTo(file)) {
-                Uri.fromFile(file)
-            } else {
+            val declaredSize = querySize(uri)
+            if (declaredSize != null && declaredSize > maxCopyBytes) {
+                Log.w(TAG, "Файл больше лимита копирования, копия не создаётся")
+                input.close()
+                return@synchronized uri
+            }
+            val dir = File(context.filesDir, "slideshow").apply { mkdirs() }
+            val ext = validExtension(queryDisplayName(uri))
+            // Стабильное имя из SHA-256 исходного URI: повторное добавление той
+            // же картинки даёт тот же файл и отсеивается как дубликат; коллизии
+            // практически невозможны (в отличие от hashCode).
+            val name = "${sha256(uri.toString()).substring(0, 24)}.$ext"
+            val file = File(dir, name)
+            // Уже скопированный файл не должен зависеть от общего квота:
+            // иначе при достигнутом лимите повторное добавление теряло бы копию.
+            if (file.exists()) {
+                input.close()
+                return@synchronized Uri.fromFile(file)
+            }
+            val alreadyUsed = internalCopiesBytes()
+            if (declaredSize != null && alreadyUsed + declaredSize > maxTotalCopyBytes) {
+                Log.w(TAG, "Превышен общий лимит внутренних копий")
+                input.close()
+                return@synchronized uri
+            }
+            // Для неизвестного размера резервируем место под максимальную копию,
+            // а не только под запас: иначе поток может дописать диск до нуля.
+            val requiredFree = (declaredSize ?: maxCopyBytes) + minFreeSpaceReserve
+            if (dir.usableSpace < requiredFree) {
+                Log.w(TAG, "Недостаточно свободного места для копии, пропуск")
+                input.close()
+                return@synchronized uri
+            }
+            // Пишем во временный файл и публикуем атомарным rename: если копия
+            // оборвётся, в списке не останется «полузаписанного» битого файла.
+            val tmp = File(dir, "$name.tmp")
+            try {
+                var written = 0L
+                tmp.outputStream().use { outs ->
+                    val buffer = ByteArray(64 * 1024)
+                    while (true) {
+                        val read = input.read(buffer)
+                        if (read < 0) break
+                        written += read
+                        // SEC-06: жёсткий лимит, даже если провайдер соврал про SIZE.
+                        if (written > maxCopyBytes) throw IOException("copy size limit exceeded")
+                        if (alreadyUsed + written > maxTotalCopyBytes) {
+                            throw IOException("total copy limit exceeded")
+                        }
+                        if (dir.usableSpace < minFreeSpaceReserve) {
+                            throw IOException("not enough free space")
+                        }
+                        outs.write(buffer, 0, read)
+                    }
+                }
+                if (tmp.renameTo(file)) {
+                    Uri.fromFile(file)
+                } else {
+                    tmp.delete()
+                    uri
+                }
+            } catch (_: Exception) {
                 tmp.delete()
                 uri
+            } finally {
+                input.close()
             }
-        } catch (_: Exception) {
-            tmp.delete()
-            uri
-        } finally {
-            input.close()
         }
     }
 
@@ -276,6 +309,11 @@ class ImageRepository(private val context: Context) {
     // sandbox при подмене сохранённого списка URI (например, через backup).
     private fun internalCopiesDir(): File = File(context.filesDir, "slideshow")
 
+    private fun internalCopiesBytes(): Long =
+        internalCopiesDir().listFiles()
+            ?.sumOf { if (it.isFile) it.length() else 0L }
+            ?: 0L
+
     private fun isInternalCopy(uri: Uri): Boolean {
         if (uri.scheme != "file") return false
         val raw = uri.path ?: return false
@@ -305,6 +343,40 @@ class ImageRepository(private val context: Context) {
         }
     }
 
+    // L-01: для дерева грант общий на всех детей. Пока в списке есть хотя бы
+    // один ребёнок этого дерева, грант нужен; после последнего — отпускаем.
+    private fun releaseGrantIfUnused(removed: Uri, remaining: List<Uri>) {
+        if (removed.scheme != "content") return
+
+        if (isTreeChild(removed)) {
+            val prefix = treeChildPrefix(removed)
+            val stillUsed = remaining.any { isTreeChild(it) && treeChildPrefix(it) == prefix }
+            if (!stillUsed) releaseGrant(Uri.parse(prefix))
+        } else if (remaining.none { it == removed }) {
+            releaseGrant(removed)
+        }
+    }
+
+    // Отпускаем только гранты удаляемых фото. Нельзя брать все persisted grants:
+    // среди них может быть грант папки с музыкой.
+    private fun releaseGrantsFor(uris: List<Uri>) {
+        val treePrefixes = uris
+            .filter { it.scheme == "content" && isTreeChild(it) }
+            .map { treeChildPrefix(it) }
+            .toSet()
+        treePrefixes.forEach { releaseGrant(Uri.parse(it)) }
+        uris.filter { it.scheme == "content" && !isTreeChild(it) }
+            .forEach { releaseGrant(it) }
+    }
+
+    private fun releaseGrant(uri: Uri) {
+        runCatching {
+            context.contentResolver.releasePersistableUriPermission(
+                uri, Intent.FLAG_GRANT_READ_URI_PERMISSION
+            )
+        }
+    }
+
     // Итеративный BFS-обход дерева: не рекурсия и не материализация всей
     // директории разом. Очередь хранит только ещё не пройденные папки (а не файлы),
     // что резко снижает пик памяти на каталогах с десятками тысяч файлов.
@@ -313,13 +385,21 @@ class ImageRepository(private val context: Context) {
         val queue = ArrayDeque<Pair<DocumentFile, Int>>()
         queue.addLast(root to 0)
         var collected = 0
+        var visited = 0
         while (queue.isNotEmpty()) {
             if (collected >= maxImages) return collected
+            if (++visited > maxVisitedEntries) {
+                Log.w(TAG, "Достигнут лимит $maxVisitedEntries записей при обходе дерева")
+                return collected
+            }
             val (doc, depth) = queue.removeFirst()
             if (doc.isDirectory) {
                 if (depth + 1 > maxDepth) continue
-                runCatching { doc.listFiles() }.getOrNull()
-                    ?.forEach { queue.addLast(it to depth + 1) }
+                val children = runCatching { doc.listFiles() }.getOrNull() ?: continue
+                for (child in children) {
+                    if (queue.size >= maxQueueSize) break
+                    queue.addLast(child to depth + 1)
+                }
             } else if (doc.isFile) {
                 val mime = doc.type ?: ""
                 // image/* includes HEIF/HEIC, WebP, AVIF, GIF, BMP, SVG; video is skipped.
@@ -359,7 +439,11 @@ class ImageRepository(private val context: Context) {
                 checkIsReadableImage(uri)
             }
         }
-        if (valid.size != current.size) saveUris(valid)
+        if (valid.size != current.size) {
+            val validSet = valid.toSet()
+            current.filterNot { it in validSet }.forEach { releaseGrantIfUnused(it, valid) }
+            saveUris(valid)
+        }
         valid
     }
 
@@ -385,12 +469,18 @@ class ImageRepository(private val context: Context) {
         deleteInternalCopy(uri)
         // SEC-05: удалённое фото не должно оставаться в декодированных кэшах Coil.
         invalidateImageCaches(uri)
-        saveUris(getUris().filterNot { it == uri })
+        val remaining = getUris().filterNot { it == uri }
+        saveUris(remaining)
+        // L-01: отпускаем persisted-грант только когда он больше не нужен.
+        // Для дерева — лишь после удаления последнего ребёнка этого дерева,
+        // иначе остальные фото папки станут недоступны.
+        releaseGrantIfUnused(uri, remaining)
     }
 
     @OptIn(ExperimentalCoilApi::class)
     fun clear() {
-        getUris().forEach { uri ->
+        val current = getUris()
+        current.forEach { uri ->
             deleteInternalCopy(uri)
             invalidateImageCaches(uri)
         }
@@ -399,6 +489,7 @@ class ImageRepository(private val context: Context) {
         context.imageLoader.memoryCache?.clear()
         context.imageLoader.diskCache?.clear()
         saveUris(emptyList())
+        releaseGrantsFor(current)
     }
 
     // Ключи кэша: превью плитки и кадр слайд-шоу теперь РАЗНЫЕ («#preview» /
@@ -423,13 +514,16 @@ class ImageRepository(private val context: Context) {
 
     private fun loadUris(): List<Uri> {
         val raw = prefs.getString("uris", null) ?: return emptyList()
+        // Снимок persisted-грантов берём один раз: persistedUriPermissions —
+        // binder-вызов, а URI в списке может быть несколько тысяч.
+        val grants = persistedReadGrantUris()
         return try {
             val arr = JSONArray(raw)
             buildList {
                 for (i in 0 until arr.length()) {
                     try {
                         val parsed = Uri.parse(arr.getString(i))
-                        if (parsed.isValidUri()) add(parsed)
+                        if (parsed.isValidUri(grants)) add(parsed)
                     } catch (_: Exception) {
                         // Пропускаем битые записи.
                     }
@@ -437,18 +531,40 @@ class ImageRepository(private val context: Context) {
             }
         } catch (_: Exception) {
             // Фолбэк на старый формат (перенос строки) при обновлении приложения.
-            raw.split("\n").filter { it.isNotBlank() && Uri.parse(it).isValidUri() }.map { Uri.parse(it) }
+            raw.split("\n")
+                .filter { it.isNotBlank() && Uri.parse(it).isValidUri(grants) }
+                .map { Uri.parse(it) }
         }
     }
+
+    private fun persistedReadGrantUris(): List<Uri> = runCatching {
+        context.contentResolver.persistedUriPermissions
+            .filter { it.isReadPermission }
+            .map { it.uri }
+    }.getOrDefault(emptyList())
 
     // Допустимы только ссылки на файловые провайдеры (content://) либо нашу
     // внутреннюю копию (file://). Всё прочее (случайные строки после валидации
     // UI не пройдут) отбрасываем молча. Сегменты ".." запрещены: content-URI
     // с обходом каталога не должен доживать до ContentResolver.
-    private fun Uri.isValidUri(): Boolean = when (scheme) {
-        "content" -> pathSegments.none { it == ".." }
+    //
+    // Дети дерева могут жить на временном гранте (некоторые провайдеры/TV не
+    // дают persistable). Их не отбрасываем на этапе загрузки — доступ проверяет
+    // retainReadableUris(). Для одиночных content:// persisted-грант обязателен:
+    // иначе подменённый images.xml мог бы подсунуть произвольный URI.
+    private fun Uri.isValidUri(grants: List<Uri>): Boolean = when (scheme) {
+        "content" -> pathSegments.none { it == ".." } &&
+            (isTreeChild(this) || hasPersistedReadGrant(this, grants))
         "file" -> isInternalCopy(this)
         else -> false
+    }
+
+    private fun hasPersistedReadGrant(uri: Uri, grants: List<Uri>): Boolean {
+        val target = uri.toString()
+        return grants.any { grant ->
+            val granted = grant.toString()
+            target == granted || target.startsWith(granted.trimEnd('/') + "/")
+        }
     }
 
     private fun saveUris(uris: List<Uri>) {

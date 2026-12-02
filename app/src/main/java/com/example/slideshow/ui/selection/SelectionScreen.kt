@@ -2,7 +2,6 @@ package com.example.slideshow.ui.selection
 
 import android.net.Uri
 import android.app.Activity
-import android.util.Log
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
@@ -1086,13 +1085,7 @@ fun GridImage(
             modifier = Modifier
                 .fillMaxSize()
                 .clip(shape),
-            contentScale = ContentScale.Crop,
-            // ДИАГНОСТИКА (временно, убрать перед публикацией): почему плитка
-            // не отрисовалась. URI/имя файла не логируем.
-            onError = {
-                val err = it.result.throwable
-                Log.w("Selection", "Preview decode failed: ${err.javaClass.simpleName}: ${err.message}")
-            }
+            contentScale = ContentScale.Crop
         )
         if (selected) {
             // Фиолетовая рамка выбранного фото (как в галерее)

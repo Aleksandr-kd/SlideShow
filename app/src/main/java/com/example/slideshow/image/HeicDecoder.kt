@@ -5,7 +5,6 @@ import android.graphics.BitmapFactory
 import android.graphics.ImageDecoder
 import android.graphics.drawable.BitmapDrawable
 import android.os.Build
-import android.util.Log
 import androidx.annotation.RequiresApi
 import coil.ImageLoader
 import coil.decode.DecodeResult
@@ -22,6 +21,7 @@ import java.util.Locale
 import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import okio.Buffer
 
 /**
  * Кастомный Coil-декодер для статичных HEIC/HEIF.
@@ -35,8 +35,6 @@ import kotlinx.coroutines.withContext
  * Декодер захватывает ТОЛЬКО HEIC/HEIF. Прочие форматы (включая AVIF) идут
  * стандартным путём Coil и не затрагиваются.
  */
-private const val TAG = "HeicDecoder"
-
 // SEC-04: жёсткий лимит на размер входного файла (защита от гигантского файла
 // с флешки). Верхняя граница динамическая: не больше четверти heap, иначе
 // чтение файла в память само по себе уронит процесс.
@@ -80,17 +78,12 @@ class HeicDecoder(
             val inputBytes = readInput()
             try {
                 decodeWithLibheif(inputBytes)
-            } catch (e: Exception) {
-                // Диагностика (убрать перед публикацией): причина отказа libheif.
-                // Имя файла/URI не логируем — только тип ошибки и размеры.
-                Log.w(TAG, "libheif failed (${e.javaClass.simpleName}: ${e.message}), trying platform decoder")
+            } catch (_: Exception) {
                 // libheif может не осилить отдельные варианты контейнера
                 // (10-bit, aux-изображения, uncommon tiling) — не теряем кадр.
                 decodeWithPlatform(inputBytes)
             }
         } catch (e: Throwable) {
-            // Диагностика (убрать перед публикацией): кадр не отрисован, причина.
-            Log.w(TAG, "HEIC decode failed: ${e.javaClass.simpleName}: ${e.message}")
             if (e is OutOfMemoryError) throw IllegalStateException("HEIC out of memory", e)
             throw e
         } finally {
@@ -104,12 +97,28 @@ class HeicDecoder(
         if (declaredLength > limit) {
             throw IllegalStateException("HEIC file too large: $declaredLength bytes")
         }
-        val inputBytes = source.source().readByteArray()
-        if (inputBytes.isEmpty()) throw IllegalStateException("HEIC empty input")
-        if (inputBytes.size > limit) {
-            throw IllegalStateException("HEIC file too large: ${inputBytes.size} bytes")
+        // Читаем поток порциями и проверяем лимит ДО записи очередного куска.
+        // readByteArray() сначала тянул весь файл в память, поэтому content://
+        // с неизвестным размером мог уронить процесс ещё до проверки :109.
+        val out = Buffer()
+        val buffer = ByteArray(64 * 1024)
+        var total = 0L
+
+        source.source().use { input ->
+            while (true) {
+                val read = input.read(buffer)
+                if (read == -1) break
+
+                total += read
+                if (total > limit) {
+                    throw IllegalStateException("HEIC file too large: $total bytes")
+                }
+                out.write(buffer, 0, read)
+            }
         }
-        return inputBytes
+
+        if (out.size == 0L) throw IllegalStateException("HEIC empty input")
+        return out.readByteArray()
     }
 
     private fun decodeWithLibheif(inputBytes: ByteArray): DecodeResult {
@@ -139,7 +148,6 @@ class HeicDecoder(
         // Для 48/200 МП libheif не умеет сэмплировать — отдаём системному.
         val budget = fullDecodePixelBudget(inputBytes.size)
         if (pixels > budget) {
-            Log.i(TAG, "HEIC ${srcWidth}x${srcHeight} ($pixels px) > budget $budget px, sampling via platform")
             // Целевой размер пересчитываем в decodeWithPlatform: он умеет
             // ограничить кадр, если Coil не передал размер вообще.
             return decodeWithPlatform(inputBytes, srcWidth to srcHeight)
@@ -191,7 +199,6 @@ class HeicDecoder(
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
             runCatching { decodeWithImageDecoder(inputBytes, outWidth, outHeight) }
-                .onFailure { Log.w(TAG, "ImageDecoder failed: ${it.javaClass.simpleName}: ${it.message}") }
                 .getOrNull()
                 ?.let { bmp ->
                     return DecodeResult(BitmapDrawable(options.context.resources, bmp), isSampled = true)

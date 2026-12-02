@@ -131,6 +131,14 @@ class SlideshowViewModel(
                         position = position
                     )
                 }
+                // L-03: удалённые URI больше не должны занимать readyUris и
+                // карты retry/backoff. retainAll, а не clear(): у оставшихся
+                // битых кадров backoff обязан сохраниться, иначе prefetch снова
+                // начнёт долбить их каждые 50 мс (регресс 17.1).
+                val currentUris = uris.toSet()
+                readyUris.retainAll(currentUris)
+                retryAttempts.keys.retainAll(currentUris)
+                retryCooldownUntil.keys.retainAll(currentUris)
                 restartTimer()
             }
             .launchIn(viewModelScope)

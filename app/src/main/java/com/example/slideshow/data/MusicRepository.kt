@@ -1,7 +1,6 @@
 package com.example.slideshow.data
 
 import android.content.Context
-import android.content.Intent
 import android.net.Uri
 import android.provider.DocumentsContract
 import androidx.documentfile.provider.DocumentFile
@@ -9,6 +8,8 @@ import com.example.slideshow.model.MusicConfig
 import com.example.slideshow.model.MusicSourceKind
 import com.example.slideshow.model.MusicTrack
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.FileOutputStream
@@ -27,33 +28,53 @@ class MusicRepository(
     private val settingsRepository: SettingsRepository
 ) {
     private val maxTrackBytes = 64L * 1024 * 1024
+    private val minFreeSpaceReserve = 16L * 1024 * 1024
+
+    // M-02: общий потолок каталога музыки. 1.5 ГиБ покрывает переходный период
+    // «старая папка 500 МиБ + новая папка 500 МиБ», но не даёт копиям расти
+    // бесконечно при сбоях/повторных выборах.
+    private val maxTotalMusicBytes = 1536L * 1024 * 1024
+
+    // L-02: SelectionViewModel сериализует фото, но музыка жила вне мьютекса.
+    // Два быстрых setSingleTrack/setFolder/clear могли оставить orphan-файлы
+    // или удалить только что выбранный трек.
+    private val mutationMutex = Mutex()
 
     private fun musicDir(): File = File(context.filesDir, "music")
 
+    private fun musicDirBytes(): Long =
+        musicDir().listFiles()
+            ?.sumOf { if (it.isFile) it.length() else 0L }
+            ?: 0L
+
     /** Выбрать один трек через SAF и заменить предыдущий. */
     suspend fun setSingleTrack(uri: Uri) = withContext(Dispatchers.IO) {
-        val name = queryDisplayName(uri) ?: "Трек"
-        if (!isAudio(name, queryMime(uri))) throw IOException("Неподдерживаемый аудиоформат")
+        mutationMutex.withLock {
+            val name = queryDisplayName(uri) ?: "Трек"
+            if (!isAudio(name, queryMime(uri))) throw IOException("Неподдерживаемый аудиоформат")
 
-        // Сначала копируем новый файл, и только после успеха удаляем старый:
-        // иначе при ошибке копирования конфигурация ссылалась бы на удалённый файл.
-        val copied = copyToInternal(uri, name)
-        val previous = settingsRepository.getMusicConfig()
-        settingsRepository.setMusicConfig(
-            MusicConfig(
-                kind = MusicSourceKind.FILE,
-                tracks = listOf(MusicTrack(uri = copied, name = displayName(name))),
-                enabled = true,
-                shuffle = false
+            // Сначала копируем новый файл, и только после успеха удаляем старый:
+            // иначе при ошибке копирования конфигурация ссылалась бы на удалённый файл.
+            val copied = copyToInternal(uri, name)
+            val previous = settingsRepository.getMusicConfig()
+            settingsRepository.setMusicConfig(
+                MusicConfig(
+                    kind = MusicSourceKind.FILE,
+                    tracks = listOf(MusicTrack(uri = copied, name = displayName(name))),
+                    enabled = true,
+                    shuffle = false
+                )
             )
-        )
-        deleteCopies(previous, keep = copied)
+            deleteCopies(previous, keep = copied)
+        }
     }
 
     /** Полностью убрать музыку: удалить внутренние копии и очистить конфигурацию. */
     suspend fun clear() = withContext(Dispatchers.IO) {
-        deleteCopies(settingsRepository.getMusicConfig())
-        settingsRepository.setMusicConfig(MusicConfig())
+        mutationMutex.withLock {
+            deleteCopies(settingsRepository.getMusicConfig())
+            settingsRepository.setMusicConfig(MusicConfig())
+        }
     }
 
     /**
@@ -67,62 +88,55 @@ class MusicRepository(
      * @return сколько треков удалось добавить
      */
     suspend fun setFolder(treeUri: Uri): Int = withContext(Dispatchers.IO) {
-        persistTreeGrant(treeUri)
-        val root = DocumentFile.fromTreeUri(context, treeUri)
-            ?: throw IOException("Папка недоступна")
+        mutationMutex.withLock {
+            // Грант не нужен: все треки сразу копируются внутрь приложения.
+            // Persistable-грант на папку только расширял доступ без необходимости.
+            val root = DocumentFile.fromTreeUri(context, treeUri)
+                ?: throw IOException("Папка недоступна")
 
-        val found = collectAudioFiles(root)
-        if (found.isEmpty()) throw IOException("В папке нет музыки")
+            val found = collectAudioFiles(root)
+            if (found.isEmpty()) throw IOException("В папке нет музыки")
 
-        // Порядок фиксируем по имени: одинаковый плейлист при каждом запуске,
-        // а не «как отдал провайдер». Перемешивание — отдельный флаг конфига.
-        val ordered = found.sortedBy { it.second.lowercase() }
-        val copied = ArrayList<MusicTrack>(ordered.size)
-        var budget = MAX_FOLDER_BYTES
-        // Папка уже могла быть создана предыдущим выбором, повторно не проверяем.
-        musicDir().apply { if (!exists() && !mkdirs()) throw IOException("Не удалось создать папку музыки") }
+            // Порядок фиксируем по имени: одинаковый плейлист при каждом запуске,
+            // а не «как отдал провайдер». Перемешивание — отдельный флаг конфига.
+            val ordered = found.sortedBy { it.second.lowercase() }
+            val copied = ArrayList<MusicTrack>(ordered.size)
+            var budget = MAX_FOLDER_BYTES
+            // Папка уже могла быть создана предыдущим выбором, повторно не проверяем.
+            musicDir().apply { if (!exists() && !mkdirs()) throw IOException("Не удалось создать папку музыки") }
 
-        for ((uri, name) in ordered) {
-            if (copied.size >= MAX_FOLDER_TRACKS) break
-            if (budget <= 0) break
-            val size = querySize(uri)
-            if (size != null && size > minOf(budget, maxTrackBytes)) continue
-            // Один битый/нечитаемый файл не должен ломать весь плейлист:
-            // пропускаем его и идём дальше по списку.
-            val copy = runCatching { copyToInternal(uri, name, budget) }.getOrNull() ?: continue
-            budget -= File(copy.path ?: continue).length()
-            copied += MusicTrack(uri = copy, name = displayName(name))
-        }
+            for ((uri, name) in ordered) {
+                if (copied.size >= MAX_FOLDER_TRACKS) break
+                if (budget <= 0) break
+                val size = querySize(uri)
+                if (size != null && size > minOf(budget, maxTrackBytes)) continue
+                // Один битый/нечитаемый файл не должен ломать весь плейлист:
+                // пропускаем его и идём дальше по списку.
+                val copy = runCatching { copyToInternal(uri, name, budget) }.getOrNull() ?: continue
+                budget -= File(copy.path ?: continue).length()
+                copied += MusicTrack(uri = copy, name = displayName(name))
+            }
 
-        if (copied.isEmpty()) {
-            throw IOException("Не удалось прочитать ни одного файла")
-        }
+            if (copied.isEmpty()) {
+                throw IOException("Не удалось прочитать ни одного файла")
+            }
 
-        val previous = settingsRepository.getMusicConfig()
-        settingsRepository.setMusicConfig(
-            MusicConfig(
-                kind = MusicSourceKind.FOLDER,
-                tracks = copied,
-                enabled = true,
-                shuffle = previous.shuffle
+            val previous = settingsRepository.getMusicConfig()
+            settingsRepository.setMusicConfig(
+                MusicConfig(
+                    kind = MusicSourceKind.FOLDER,
+                    tracks = copied,
+                    enabled = true,
+                    shuffle = previous.shuffle
+                )
             )
-        )
-        deleteCopies(previous)
-        copied.size
+            deleteCopies(previous)
+            copied.size
+        }
     }
 
     suspend fun setShuffle(shuffle: Boolean) {
         settingsRepository.setMusicShuffle(shuffle)
-    }
-
-    // Грант на дерево нужен не для игры (файлы копируются внутрь), а чтобы
-    // повторный выбор той же папки не требовал подтверждения заново.
-    private fun persistTreeGrant(uri: Uri) {
-        runCatching {
-            context.contentResolver.takePersistableUriPermission(
-                uri, Intent.FLAG_GRANT_READ_URI_PERMISSION
-            )
-        }
     }
 
     // Итеративный BFS (без рекурсии): очередь хранит только папки. Симметрично
@@ -132,12 +146,17 @@ class MusicRepository(
         val result = ArrayList<Pair<Uri, String>>()
         val queue = ArrayDeque<Pair<DocumentFile, Int>>()
         queue.addLast(root to 0)
+        var visited = 0
         while (queue.isNotEmpty() && result.size < MAX_FOLDER_TRACKS) {
+            if (++visited > MAX_FOLDER_VISITED_ENTRIES) break
             val (doc, depth) = queue.removeFirst()
             if (doc.isDirectory) {
                 if (depth + 1 > MAX_FOLDER_DEPTH) continue
-                runCatching { doc.listFiles() }.getOrNull()
-                    ?.forEach { queue.addLast(it to depth + 1) }
+                val children = runCatching { doc.listFiles() }.getOrNull() ?: continue
+                for (child in children) {
+                    if (queue.size >= MAX_FOLDER_QUEUE_SIZE) break
+                    queue.addLast(child to depth + 1)
+                }
             } else if (doc.isFile) {
                 val name = doc.name ?: continue
                 if (!isAudio(name, doc.type)) continue
@@ -162,8 +181,13 @@ class MusicRepository(
         if (declaredSize != null && declaredSize > limit) {
             throw IOException("Файл слишком большой")
         }
+        val alreadyUsed = musicDirBytes()
+        val required = declaredSize ?: limit
+        if (alreadyUsed + required > maxTotalMusicBytes) {
+            throw IOException("Превышен общий лимит музыки")
+        }
         // Требуем место под реальный размер, если он известен; иначе — под потолок.
-        if (dir.usableSpace < (declaredSize ?: limit)) {
+        if (dir.usableSpace < required + minFreeSpaceReserve) {
             throw IOException("Недостаточно свободного места")
         }
 
@@ -185,6 +209,12 @@ class MusicRepository(
                         if (read <= 0) break
                         written += read
                         if (written > limit) throw IOException("Файл слишком большой")
+                        if (alreadyUsed + written > maxTotalMusicBytes) {
+                            throw IOException("Превышен общий лимит музыки")
+                        }
+                        if (dir.usableSpace < minFreeSpaceReserve) {
+                            throw IOException("Недостаточно свободного места")
+                        }
                         out.write(buffer, 0, read)
                     }
                 }
@@ -252,6 +282,11 @@ class MusicRepository(
         // в многосекундный ANR и копирование мегабайтов «на всякий случай».
         const val MAX_FOLDER_TRACKS = 200
         const val MAX_FOLDER_DEPTH = 3
+
+        // M-03: защита от патологических деревьев. Заметно выше нормальных
+        // папок, поэтому 200 треков и глубина 3 не обрезаются.
+        const val MAX_FOLDER_VISITED_ENTRIES = 10_000
+        const val MAX_FOLDER_QUEUE_SIZE = 10_000
 
         // Общий бюджет на одну папку: 500 МБ — практический потолок, чтобы не
         // забить пользовательское хранилище и не упереться в OOM копирования.
