@@ -487,6 +487,20 @@ fun SelectionScreen(
         )
     }
 
+    // Ошибка добавления фото: отозванный грант или сбой провайдера.
+    if (uiState.addError) {
+        AlertDialog(
+            onDismissRequest = { viewModel.clearAddError() },
+            title = { Text(stringResource(R.string.selection_error_title)) },
+            text = { Text(stringResource(R.string.selection_error_message)) },
+            confirmButton = {
+                TextButton(onClick = { viewModel.clearAddError() }) {
+                    Text(stringResource(R.string.action_ok))
+                }
+            }
+        )
+    }
+
     // Bottom sheet «Просмотреть выбранное»: сетка выделенных фото. Тап по фото
     // снимает с него выделение (не удаляет), крестик — удаляет из набора.
     // Закрывается сам, когда выделенных не осталось.

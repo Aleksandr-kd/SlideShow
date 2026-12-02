@@ -1,6 +1,7 @@
 package com.example.slideshow.ui.selection
 
 import android.net.Uri
+import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.slideshow.data.ImageRepository
@@ -37,7 +38,10 @@ data class SelectionUiState(
     // Копирование трека/обход папки идут в IO — пока идёт, плитка показывает прогресс.
     val musicBusy: Boolean = false,
     // Причина отказа в терминах UI, а не сырой e.message (пути/детали провайдера).
-    val musicError: MusicFailure? = null
+    val musicError: MusicFailure? = null,
+    // Ошибка добавления фото: отозванный грант/сбой провайдера не должен
+    // оставлять вечный loading или ронять приложение.
+    val addError: Boolean = false
 )
 
 class SelectionViewModel(
@@ -110,13 +114,25 @@ class SelectionViewModel(
         // стримит список порциями, и экран наполняется постепенно.
         viewModelScope.launch {
             mutationMutex.withLock {
-                _uiState.update { it.copy(loading = true) }
-                withContext(Dispatchers.IO) {
-                    uris.forEach { imageRepository.addSource(it) }
+                _uiState.update { it.copy(loading = true, addError = false) }
+                try {
+                    withContext(Dispatchers.IO) {
+                        uris.forEach { imageRepository.addSource(it) }
+                    }
+                } catch (e: Exception) {
+                    // Грант могли отозвать между выбором и чтением, провайдер —
+                    // вернуть ошибку. Показываем диалог, а не роняем процесс.
+                    Log.w("Selection", "Не удалось добавить изображения", e)
+                    _uiState.update { it.copy(addError = true) }
+                } finally {
+                    _uiState.update { it.copy(loading = false) }
                 }
-                _uiState.update { it.copy(loading = false) }
             }
         }
+    }
+
+    fun clearAddError() {
+        _uiState.update { it.copy(addError = false) }
     }
 
     fun removeImage(uri: Uri) {

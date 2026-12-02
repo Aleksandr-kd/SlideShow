@@ -41,6 +41,8 @@
     <string name="music_error_empty_folder">В выбранной папке нет музыки</string>
     <string name="music_error_unreadable">Не удалось прочитать файл или папку</string>
     <string name="music_error_unknown">Не удалось добавить музыку. Попробуйте другой файл.</string>
+    <string name="selection_error_title">Не удалось добавить фото</string>
+    <string name="selection_error_message">Часть файлов не удалось прочитать. Проверьте доступ к папке и попробуйте снова.</string>
     <string name="action_ok">Понятно</string>
     <string name="action_delete">Удалить</string>
 
