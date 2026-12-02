@@ -50,9 +50,7 @@ class SelectionViewModel(
     private val musicRepository: MusicRepository
 ) : ViewModel() {
 
-    private val _uiState = MutableStateFlow(
-        SelectionUiState(images = imageRepository.getUris().distinct())
-    )
+    private val _uiState = MutableStateFlow(SelectionUiState(loading = true))
     val uiState: StateFlow<SelectionUiState> = _uiState.asStateFlow()
 
     // Сериализуем все мутации репозитория, чтобы фоновые задачи (init/addImages)
@@ -84,8 +82,14 @@ class SelectionViewModel(
 
         viewModelScope.launch {
             mutationMutex.withLock {
+                // M-06: чтение prefs + persistedUriPermissions — binder/диск,
+                // поэтому начальный список грузим в IO, а не в конструкторе
+                // на главном потоке. loading=true скрывает «пустой» экран.
                 val valid = withContext(Dispatchers.IO) { imageRepository.retainReadableUris() }
-                _uiState.update { if (it.images.isEmpty()) it.copy(images = valid) else it }
+                _uiState.update {
+                    val images = if (it.images.isEmpty()) valid else it.images
+                    it.copy(images = images, loading = false)
+                }
             }
             refreshCanResume()
         }

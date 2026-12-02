@@ -72,12 +72,16 @@ class ImageRepository(private val context: Context) {
 
     // Однократная очистка «сиротских» tmp-файлов от прерванных копий (процесс
     // убит между созданием tmp и атомарным renameTo) — иначе они копятся навсегда.
+    // M-06: listFiles() — дисковый ввод-вывод, выносим с главного потока, чтобы
+    // не тормозить старт приложения.
     init {
-        runCatching {
-            File(context.filesDir, "slideshow").listFiles()?.forEach { f ->
-                if (f.isFile && f.name.endsWith(".tmp")) f.delete()
+        Thread {
+            runCatching {
+                File(context.filesDir, "slideshow").listFiles()?.forEach { f ->
+                    if (f.isFile && f.name.endsWith(".tmp")) f.delete()
+                }
             }
-        }
+        }.apply { isDaemon = true }.start()
     }
 
     // Расширения видео, которые надо исключать в любом случае. Нужны как fallback,
