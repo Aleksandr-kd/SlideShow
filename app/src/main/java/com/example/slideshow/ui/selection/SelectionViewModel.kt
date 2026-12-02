@@ -7,6 +7,8 @@ import com.example.slideshow.data.ImageRepository
 import com.example.slideshow.data.MusicRepository
 import com.example.slideshow.data.SettingsRepository
 import com.example.slideshow.model.MusicConfig
+import com.example.slideshow.model.MusicException
+import com.example.slideshow.model.MusicFailure
 import com.example.slideshow.model.SlideshowSession
 import com.example.slideshow.model.StartButtonPosition
 import kotlinx.coroutines.Dispatchers
@@ -34,8 +36,8 @@ data class SelectionUiState(
     val music: MusicConfig = MusicConfig(),
     // Копирование трека/обход папки идут в IO — пока идёт, плитка показывает прогресс.
     val musicBusy: Boolean = false,
-    // Понятная пользователю причина отказа (нет музыки в папке, слишком большой файл).
-    val musicError: String? = null
+    // Причина отказа в терминах UI, а не сырой e.message (пути/детали провайдера).
+    val musicError: MusicFailure? = null
 )
 
 class SelectionViewModel(
@@ -147,7 +149,11 @@ class SelectionViewModel(
         viewModelScope.launch {
             _uiState.update { it.copy(musicBusy = true, musicError = null) }
             runCatching { withContext(Dispatchers.IO) { musicRepository.setSingleTrack(uri) } }
-                .onFailure { e -> _uiState.update { it.copy(musicError = e.message) } }
+                .onFailure { e ->
+                    _uiState.update {
+                        it.copy(musicError = (e as? MusicException)?.failure ?: MusicFailure.UNKNOWN)
+                    }
+                }
             _uiState.update { it.copy(musicBusy = false) }
         }
     }
@@ -156,7 +162,11 @@ class SelectionViewModel(
         viewModelScope.launch {
             _uiState.update { it.copy(musicBusy = true, musicError = null) }
             runCatching { withContext(Dispatchers.IO) { musicRepository.setFolder(treeUri) } }
-                .onFailure { e -> _uiState.update { it.copy(musicError = e.message) } }
+                .onFailure { e ->
+                    _uiState.update {
+                        it.copy(musicError = (e as? MusicException)?.failure ?: MusicFailure.UNKNOWN)
+                    }
+                }
             _uiState.update { it.copy(musicBusy = false) }
         }
     }

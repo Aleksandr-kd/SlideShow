@@ -5,6 +5,8 @@ import android.net.Uri
 import android.provider.DocumentsContract
 import androidx.documentfile.provider.DocumentFile
 import com.example.slideshow.model.MusicConfig
+import com.example.slideshow.model.MusicException
+import com.example.slideshow.model.MusicFailure
 import com.example.slideshow.model.MusicSourceKind
 import com.example.slideshow.model.MusicTrack
 import kotlinx.coroutines.Dispatchers
@@ -13,7 +15,6 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.FileOutputStream
-import java.io.IOException
 
 /**
  * Хранилище фоновой музыки.
@@ -51,7 +52,7 @@ class MusicRepository(
     suspend fun setSingleTrack(uri: Uri) = withContext(Dispatchers.IO) {
         mutationMutex.withLock {
             val name = queryDisplayName(uri) ?: "Трек"
-            if (!isAudio(name, queryMime(uri))) throw IOException("Неподдерживаемый аудиоформат")
+            if (!isAudio(name, queryMime(uri))) throw MusicException(MusicFailure.UNSUPPORTED)
 
             // Сначала копируем новый файл, и только после успеха удаляем старый:
             // иначе при ошибке копирования конфигурация ссылалась бы на удалённый файл.
@@ -92,10 +93,10 @@ class MusicRepository(
             // Грант не нужен: все треки сразу копируются внутрь приложения.
             // Persistable-грант на папку только расширял доступ без необходимости.
             val root = DocumentFile.fromTreeUri(context, treeUri)
-                ?: throw IOException("Папка недоступна")
+                ?: throw MusicException(MusicFailure.UNREADABLE)
 
             val found = collectAudioFiles(root)
-            if (found.isEmpty()) throw IOException("В папке нет музыки")
+            if (found.isEmpty()) throw MusicException(MusicFailure.EMPTY_FOLDER)
 
             // Порядок фиксируем по имени: одинаковый плейлист при каждом запуске,
             // а не «как отдал провайдер». Перемешивание — отдельный флаг конфига.
@@ -103,7 +104,7 @@ class MusicRepository(
             val copied = ArrayList<MusicTrack>(ordered.size)
             var budget = MAX_FOLDER_BYTES
             // Папка уже могла быть создана предыдущим выбором, повторно не проверяем.
-            musicDir().apply { if (!exists() && !mkdirs()) throw IOException("Не удалось создать папку музыки") }
+            musicDir().apply { if (!exists() && !mkdirs()) throw MusicException(MusicFailure.UNREADABLE) }
 
             for ((uri, name) in ordered) {
                 if (copied.size >= MAX_FOLDER_TRACKS) break
@@ -118,7 +119,7 @@ class MusicRepository(
             }
 
             if (copied.isEmpty()) {
-                throw IOException("Не удалось прочитать ни одного файла")
+                throw MusicException(MusicFailure.UNREADABLE)
             }
 
             val previous = settingsRepository.getMusicConfig()
@@ -175,20 +176,20 @@ class MusicRepository(
     }
 
     private fun copyToInternal(uri: Uri, name: String, byteBudget: Long = maxTrackBytes): Uri {
-        val dir = musicDir().apply { if (!exists() && !mkdirs()) throw IOException("Не удалось создать папку музыки") }
+        val dir = musicDir().apply { if (!exists() && !mkdirs()) throw MusicException(MusicFailure.UNREADABLE) }
         val limit = minOf(byteBudget, maxTrackBytes)
         val declaredSize = querySize(uri)
         if (declaredSize != null && declaredSize > limit) {
-            throw IOException("Файл слишком большой")
+            throw MusicException(MusicFailure.TOO_LARGE)
         }
         val alreadyUsed = musicDirBytes()
         val required = declaredSize ?: limit
         if (alreadyUsed + required > maxTotalMusicBytes) {
-            throw IOException("Превышен общий лимит музыки")
+            throw MusicException(MusicFailure.TOO_LARGE)
         }
         // Требуем место под реальный размер, если он известен; иначе — под потолок.
         if (dir.usableSpace < required + minFreeSpaceReserve) {
-            throw IOException("Недостаточно свободного места")
+            throw MusicException(MusicFailure.NO_SPACE)
         }
 
         // nanoTime: при копировании папки несколько файлов попадают в одну
@@ -200,7 +201,7 @@ class MusicRepository(
         var written = 0L
         try {
             val input = context.contentResolver.openInputStream(uri)
-                ?: throw IOException("Не удалось открыть файл")
+                ?: throw MusicException(MusicFailure.UNREADABLE)
             input.use { stream ->
                 FileOutputStream(target).use { out ->
                     val buffer = ByteArray(64 * 1024)
@@ -208,18 +209,18 @@ class MusicRepository(
                         val read = stream.read(buffer)
                         if (read <= 0) break
                         written += read
-                        if (written > limit) throw IOException("Файл слишком большой")
+                        if (written > limit) throw MusicException(MusicFailure.TOO_LARGE)
                         if (alreadyUsed + written > maxTotalMusicBytes) {
-                            throw IOException("Превышен общий лимит музыки")
+                            throw MusicException(MusicFailure.TOO_LARGE)
                         }
                         if (dir.usableSpace < minFreeSpaceReserve) {
-                            throw IOException("Недостаточно свободного места")
+                            throw MusicException(MusicFailure.NO_SPACE)
                         }
                         out.write(buffer, 0, read)
                     }
                 }
             }
-            if (written == 0L) throw IOException("Пустой файл")
+            if (written == 0L) throw MusicException(MusicFailure.UNREADABLE)
         } catch (e: Exception) {
             // Не оставляем мусорный огрызок файла при любой ошибке копирования.
             target.delete()

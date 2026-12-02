@@ -78,6 +78,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import com.example.slideshow.R
 import com.example.slideshow.model.MusicConfig
+import com.example.slideshow.model.MusicFailure
 import com.example.slideshow.model.MusicSourceKind
 import com.example.slideshow.model.StartButtonPosition
 import androidx.compose.material3.windowsizeclass.ExperimentalMaterial3WindowSizeClassApi
@@ -464,11 +465,20 @@ fun SelectionScreen(
     }
 
     // Ошибка выбора музыки: неподдерживаемый формат, пустая папка, нет места.
-    uiState.musicError?.let { message ->
+    // Показываем локализованную причину, а не сырой e.message с путями.
+    uiState.musicError?.let { failure ->
+        val messageRes = when (failure) {
+            MusicFailure.UNSUPPORTED -> R.string.music_error_unsupported
+            MusicFailure.TOO_LARGE -> R.string.music_error_too_large
+            MusicFailure.NO_SPACE -> R.string.music_error_no_space
+            MusicFailure.EMPTY_FOLDER -> R.string.music_error_empty_folder
+            MusicFailure.UNREADABLE -> R.string.music_error_unreadable
+            MusicFailure.UNKNOWN -> R.string.music_error_unknown
+        }
         AlertDialog(
             onDismissRequest = { viewModel.clearMusicError() },
             title = { Text(stringResource(R.string.music_error_title)) },
-            text = { Text(message) },
+            text = { Text(stringResource(messageRes)) },
             confirmButton = {
                 TextButton(onClick = { viewModel.clearMusicError() }) {
                     Text(stringResource(R.string.action_ok))

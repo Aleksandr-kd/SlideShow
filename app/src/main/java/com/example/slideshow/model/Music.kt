@@ -1,6 +1,7 @@
 package com.example.slideshow.model
 
 import android.net.Uri
+import java.io.IOException
 
 // Откуда взята музыка. FILE — один трек, FOLDER — папка с плейлистом.
 // FOLDER добавляется следующим шагом, но модель уже готова к обоим источникам:
@@ -23,3 +24,16 @@ data class MusicConfig(
 ) {
     val hasMusic: Boolean get() = tracks.isNotEmpty()
 }
+
+// Причина отказа музыки в терминах UI, а не текста исключения.
+// Сырой e.message в диалог не показываем: там пути и детали провайдера.
+enum class MusicFailure {
+    UNSUPPORTED,
+    TOO_LARGE,
+    NO_SPACE,
+    EMPTY_FOLDER,
+    UNREADABLE,
+    UNKNOWN
+}
+
+class MusicException(val failure: MusicFailure) : IOException(failure.name)

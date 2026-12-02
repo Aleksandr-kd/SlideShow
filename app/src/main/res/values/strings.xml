@@ -35,6 +35,12 @@
     <string name="music_pick_folder_hint">Плейлист из папки, до 200 треков</string>
     <string name="music_shuffle">Перемешивать треки</string>
     <string name="music_error_title">Не удалось добавить музыку</string>
+    <string name="music_error_unsupported">Этот аудиоформат не поддерживается</string>
+    <string name="music_error_too_large">Файл или плейлист слишком большой</string>
+    <string name="music_error_no_space">Недостаточно свободного места</string>
+    <string name="music_error_empty_folder">В выбранной папке нет музыки</string>
+    <string name="music_error_unreadable">Не удалось прочитать файл или папку</string>
+    <string name="music_error_unknown">Не удалось добавить музыку. Попробуйте другой файл.</string>
     <string name="action_ok">Понятно</string>
     <string name="action_delete">Удалить</string>
 
