@@ -9,6 +9,7 @@ import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -90,10 +91,14 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Constraints
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import kotlin.math.roundToInt
@@ -238,7 +243,6 @@ fun SelectionScreen(
                                 PickerRow(
                                     photoPicker = photoPicker,
                                     usbPicker = usbPicker,
-                                    isWide = isWide,
                                     musicConfig = uiState.music,
                                     musicBusy = uiState.musicBusy,
                                     onPickMusic = { showMusicSheet = true },
@@ -556,81 +560,186 @@ private fun LoadingIndicator(count: Int) {
     }
 }
 
+private enum class PickerTileMode { Row, Column, IconOnly }
+
+// Пропорция «широкой» плитки как в ландшафте: ширина / высота. В портрете
+// плитки сохраняют ту же форму, просто уменьшаются вместе с экраном.
+private const val PICKER_TILE_ASPECT = 1.5f
+
 @Composable
 private fun PickerRow(
     photoPicker: androidx.activity.result.ActivityResultLauncher<PickVisualMediaRequest>,
     usbPicker: androidx.activity.result.ActivityResultLauncher<android.net.Uri?>,
-    isWide: Boolean,
     musicConfig: MusicConfig,
     musicBusy: Boolean,
     onPickMusic: () -> Unit,
     onClearMusic: () -> Unit
 ) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(if (isWide) 176.dp else 164.dp),
-        horizontalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
-        OutlinedButton(
-            onClick = {
-                photoPicker.launch(
-                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
-                )
-            },
-            modifier = Modifier
-                .weight(1f)
-                .fillMaxHeight(),
-            shape = RoundedCornerShape(24.dp)
-        ) {
-            PickerButtonContent(
-                icon = { Icon(Icons.Filled.PhotoLibrary, contentDescription = null, modifier = Modifier.size(38.dp)) },
-                label = stringResource(R.string.selection_gallery),
-                hint = stringResource(R.string.selection_gallery_hint),
-                vertical = !isWide
+    val galleryLabel = stringResource(R.string.selection_gallery)
+    val galleryHint = stringResource(R.string.selection_gallery_hint)
+    val usbLabel = stringResource(R.string.selection_usb)
+    val usbHint = stringResource(R.string.selection_usb_hint)
+    val musicLabel = stringResource(R.string.selection_music)
+    val musicHint = musicTileHint(musicConfig, musicBusy)
+
+    val textMeasurer = rememberTextMeasurer()
+    val density = LocalDensity.current
+    val typography = MaterialTheme.typography
+
+    BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+        val spacing = 12.dp
+        val tileWidth = ((maxWidth - spacing * 2) / 3f).coerceAtLeast(1.dp)
+        // Если плитка достаточно широкая — горизонтальная композиция (иконка
+        // слева, текст справа), как в ландшафте. На телефоне/узком экране
+        // плитки вертикальные (иконка сверху), если текст в них помещается.
+        val rowHeight = (tileWidth / PICKER_TILE_ASPECT).coerceIn(96.dp, 176.dp)
+        val columnHeight = 164.dp
+        val contentPadding = 8.dp
+        val wideRow = tileWidth >= 240.dp
+        val rowIconSize = if (wideRow) 38.dp else 30.dp
+        val rowGap = if (wideRow) 12.dp else 8.dp
+        val rowLabelStyle = if (wideRow) typography.headlineSmall else typography.titleMedium
+        val rowTextWidth =
+            (tileWidth - contentPadding * 2 - rowIconSize - rowGap).coerceAtLeast(0.dp)
+        val columnTextWidth = (tileWidth - contentPadding * 2).coerceAtLeast(0.dp)
+
+        fun measure(text: String, style: TextStyle, maxLines: Int, width: Dp) =
+            textMeasurer.measure(
+                text = AnnotatedString(text),
+                style = style,
+                maxLines = maxLines,
+                overflow = TextOverflow.Clip,
+                constraints = Constraints(maxWidth = with(density) { width.roundToPx() })
             )
+
+        fun fitsRow(label: String, hint: String): Boolean {
+            if (rowTextWidth <= 0.dp) return false
+            val labelLayout = measure(label, rowLabelStyle, 1, rowTextWidth)
+            val hintLayout = measure(hint, typography.bodySmall, 2, rowTextWidth)
+            if (labelLayout.hasVisualOverflow || hintLayout.hasVisualOverflow) return false
+            val textHeight = labelLayout.size.height + hintLayout.size.height +
+                with(density) { 2.dp.roundToPx() }
+            val contentHeight = maxOf(with(density) { rowIconSize.roundToPx() }, textHeight)
+            return contentHeight <= with(density) { (rowHeight - contentPadding * 2).roundToPx() }
         }
-        OutlinedButton(
-            onClick = { usbPicker.launch(null) },
-            modifier = Modifier
-                .weight(1f)
-                .fillMaxHeight(),
-            shape = RoundedCornerShape(24.dp)
-        ) {
-            PickerButtonContent(
-                icon = { Icon(Icons.Filled.Usb, contentDescription = null, modifier = Modifier.size(38.dp)) },
-                label = stringResource(R.string.selection_usb),
-                hint = stringResource(R.string.selection_usb_hint),
-                vertical = !isWide
-            )
+
+        fun fitsColumn(label: String, hint: String): Boolean {
+            if (columnTextWidth <= 0.dp) return false
+            val labelLayout = measure(label, typography.titleLarge, 2, columnTextWidth)
+            val hintLayout = measure(hint, typography.bodySmall, 3, columnTextWidth)
+            if (labelLayout.hasVisualOverflow || hintLayout.hasVisualOverflow) return false
+            val contentHeight = with(density) { 30.dp.roundToPx() } +
+                with(density) { 8.dp.roundToPx() } +
+                labelLayout.size.height +
+                with(density) { 2.dp.roundToPx() } +
+                hintLayout.size.height
+            return contentHeight <= with(density) { (columnHeight - contentPadding * 2).roundToPx() }
         }
-        // Третья плитка. Крестик поверх кнопки убирает трек, не открывая SAF.
-        Box(
+
+        // Текст показываем на всех трёх плитках только если он гарантированно
+        // помещается. Иначе убираем текст полностью — лучше одни иконки,
+        // чем обрезанные подписи.
+        val tiles = listOf(
+            galleryLabel to galleryHint,
+            usbLabel to usbHint,
+            musicLabel to musicHint
+        )
+        val mode = when {
+            tiles.all { fitsRow(it.first, it.second) } -> PickerTileMode.Row
+            tiles.all { fitsColumn(it.first, it.second) } -> PickerTileMode.Column
+            else -> PickerTileMode.IconOnly
+        }
+        val tileHeight = if (mode == PickerTileMode.Column) columnHeight else rowHeight
+        val buttonPadding = PaddingValues(horizontal = contentPadding, vertical = contentPadding)
+
+        Row(
             modifier = Modifier
-                .weight(1f)
-                .fillMaxHeight()
+                .fillMaxWidth()
+                .height(tileHeight),
+            horizontalArrangement = Arrangement.spacedBy(spacing)
         ) {
             OutlinedButton(
-                onClick = onPickMusic,
-                enabled = !musicBusy,
-                modifier = Modifier.fillMaxSize(),
+                onClick = {
+                    photoPicker.launch(
+                        PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                    )
+                },
+                contentPadding = buttonPadding,
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxHeight(),
                 shape = RoundedCornerShape(24.dp)
             ) {
-                MusicPickerContent(config = musicConfig, isWide = isWide, busy = musicBusy)
+                PickerButtonContent(
+                    icon = { size ->
+                        Icon(
+                            Icons.Filled.PhotoLibrary,
+                            contentDescription = if (mode == PickerTileMode.IconOnly) galleryLabel else null,
+                            modifier = Modifier.size(size)
+                        )
+                    },
+                    label = galleryLabel,
+                    hint = galleryHint,
+                    mode = mode,
+                    wideStyle = wideRow
+                )
             }
-            if (musicConfig.hasMusic && !musicBusy) {
-                IconButton(
-                    onClick = onClearMusic,
-                    modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .size(32.dp)
+            OutlinedButton(
+                onClick = { usbPicker.launch(null) },
+                contentPadding = buttonPadding,
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxHeight(),
+                shape = RoundedCornerShape(24.dp)
+            ) {
+                PickerButtonContent(
+                    icon = { size ->
+                        Icon(
+                            Icons.Filled.Usb,
+                            contentDescription = if (mode == PickerTileMode.IconOnly) usbLabel else null,
+                            modifier = Modifier.size(size)
+                        )
+                    },
+                    label = usbLabel,
+                    hint = usbHint,
+                    mode = mode,
+                    wideStyle = wideRow
+                )
+            }
+            // Третья плитка. Крестик поверх кнопки убирает трек, не открывая SAF.
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxHeight()
+            ) {
+                OutlinedButton(
+                    onClick = onPickMusic,
+                    enabled = !musicBusy,
+                    contentPadding = buttonPadding,
+                    modifier = Modifier.fillMaxSize(),
+                    shape = RoundedCornerShape(24.dp)
                 ) {
-                    Icon(
-                        Icons.Filled.Close,
-                        contentDescription = stringResource(R.string.selection_music_clear),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(16.dp)
+                    MusicPickerContent(
+                        label = musicLabel,
+                        hint = musicHint,
+                        mode = mode,
+                        wideStyle = wideRow
                     )
+                }
+                if (musicConfig.hasMusic && !musicBusy) {
+                    IconButton(
+                        onClick = onClearMusic,
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .size(32.dp)
+                    ) {
+                        Icon(
+                            Icons.Filled.Close,
+                            contentDescription = stringResource(R.string.selection_music_clear),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
                 }
             }
         }
@@ -670,64 +779,38 @@ private fun MusicOptionRow(
 }
 
 @Composable
-private fun MusicPickerContent(config: MusicConfig, isWide: Boolean, busy: Boolean = false) {
-    val label = stringResource(R.string.selection_music)
-    val hint = when {
-        busy -> stringResource(R.string.music_loading)
-        config.kind == MusicSourceKind.FOLDER && config.tracks.isNotEmpty() ->
-            pluralStringResource(
-                R.plurals.selection_music_folder_count,
-                config.tracks.size,
-                config.tracks.size
-            )
-        config.tracks.firstOrNull() != null -> config.tracks.first().name
-        else -> stringResource(R.string.selection_music_hint)
-    }
-    if (isWide) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
+private fun musicTileHint(config: MusicConfig, busy: Boolean): String = when {
+    busy -> stringResource(R.string.music_loading)
+    config.kind == MusicSourceKind.FOLDER && config.tracks.isNotEmpty() ->
+        pluralStringResource(
+            R.plurals.selection_music_folder_count,
+            config.tracks.size,
+            config.tracks.size
+        )
+    config.tracks.firstOrNull() != null -> config.tracks.first().name
+    else -> stringResource(R.string.selection_music_hint)
+}
+
+@Composable
+private fun MusicPickerContent(
+    label: String,
+    hint: String,
+    mode: PickerTileMode,
+    wideStyle: Boolean
+) {
+    PickerButtonContent(
+        icon = { size ->
             Icon(
                 Icons.Filled.MusicNote,
-                contentDescription = null,
-                modifier = Modifier.size(32.dp)
+                contentDescription = if (mode == PickerTileMode.IconOnly) label else null,
+                modifier = Modifier.size(size)
             )
-            Spacer(Modifier.width(12.dp))
-            Column {
-                Text(label, style = MaterialTheme.typography.titleMedium, maxLines = 1)
-                Text(
-                    hint,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-        }
-    } else {
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Icon(
-                Icons.Filled.MusicNote,
-                contentDescription = null,
-                modifier = Modifier.size(30.dp)
-            )
-            Spacer(Modifier.height(8.dp))
-            Text(
-                label,
-                style = MaterialTheme.typography.titleMedium,
-                maxLines = 2,
-                textAlign = TextAlign.Center
-            )
-            Spacer(Modifier.height(2.dp))
-            Text(
-                hint,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                textAlign = TextAlign.Center,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.heightIn(min = 20.dp)
-            )
-        }
-    }
+        },
+        label = label,
+        hint = hint,
+        mode = mode,
+        wideStyle = wideStyle
+    )
 }
 
 @Composable
@@ -902,43 +985,63 @@ private fun DeleteAllButton(onClick: () -> Unit, modifier: Modifier = Modifier) 
 
 @Composable
 private fun PickerButtonContent(
-    icon: @Composable () -> Unit,
+    icon: @Composable (Dp) -> Unit,
     label: String,
     hint: String,
-    vertical: Boolean
+    mode: PickerTileMode,
+    wideStyle: Boolean
 ) {
-    if (vertical) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            icon()
-            Spacer(Modifier.height(8.dp))
-            Text(label, style = MaterialTheme.typography.titleLarge, maxLines = 1)
-            Spacer(Modifier.height(2.dp))
-            // Фиксированная зона подсказки (одна строка) — иконка и заголовок в обеих
-            // кнопках встают на одинаковую высоту, контент симметричен.
-            Text(
-                text = hint,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                textAlign = TextAlign.Center,
-                maxLines = 1,
-                overflow = TextOverflow.Visible,
-                modifier = Modifier.heightIn(min = 20.dp)
-            )
+    when (mode) {
+        // Самый узкий вариант: подписи не помещаются, оставляем только иконки.
+        PickerTileMode.IconOnly -> Box(
+            modifier = Modifier.fillMaxSize(),
+            contentAlignment = Alignment.Center
+        ) {
+            icon(38.dp)
         }
-    } else {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            icon()
-            Spacer(Modifier.width(12.dp))
+        // Широкая плитка: та же композиция, что и в ландшафте, но с
+        // уменьшенными иконкой и типографикой на средних экранах.
+        PickerTileMode.Row -> Row(verticalAlignment = Alignment.CenterVertically) {
+            icon(if (wideStyle) 38.dp else 30.dp)
+            Spacer(Modifier.width(if (wideStyle) 12.dp else 8.dp))
             Column {
-                Text(label, style = MaterialTheme.typography.headlineSmall, maxLines = 1)
                 Text(
-                    text = hint,
+                    label,
+                    style = if (wideStyle) MaterialTheme.typography.headlineSmall
+                            else MaterialTheme.typography.titleMedium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Clip
+                )
+                Text(
+                    hint,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 2,
-                    overflow = TextOverflow.Visible
+                    overflow = TextOverflow.Clip
                 )
             }
+        }
+        // Телефон/узкий экран: вертикальная композиция, текст показываем,
+        // только если он целиком помещается (проверено измерением выше).
+        PickerTileMode.Column -> Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            icon(30.dp)
+            Spacer(Modifier.height(8.dp))
+            Text(
+                label,
+                style = MaterialTheme.typography.titleLarge,
+                maxLines = 2,
+                textAlign = TextAlign.Center,
+                overflow = TextOverflow.Clip
+            )
+            Spacer(Modifier.height(2.dp))
+            Text(
+                hint,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+                maxLines = 3,
+                overflow = TextOverflow.Clip
+            )
         }
     }
 }

@@ -28,7 +28,7 @@
     </plurals>
     <string name="music_loading">Читаю музыку…</string>
     <string name="music_pick_title">Фоновая музыка</string>
-    <string name="music_pick_hint">Играет только во время показа. На паузе ставится на паузу.</string>
+    <string name="music_pick_hint">Играет только во время показа</string>
     <string name="music_pick_track">Один трек</string>
     <string name="music_pick_track_hint">Выбрать файл — он будет повторяться</string>
     <string name="music_pick_folder">Папка с музыкой</string>
