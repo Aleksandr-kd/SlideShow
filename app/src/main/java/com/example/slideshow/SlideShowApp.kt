@@ -23,11 +23,11 @@ import com.example.slideshow.ui.slideshow.SlideshowViewModel
 
 object Routes {
     const val SELECTION = "selection"
-    const val SLIDESHOW = "slideshow?resume={resume}&music={music}"
+    const val SLIDESHOW = "slideshow?resume={resume}&music={music}&continueMusic={continueMusic}"
     const val SETTINGS = "settings"
 
-    fun slideshow(resume: Boolean, music: Boolean) =
-        "slideshow?resume=$resume&music=$music"
+    fun slideshow(resume: Boolean, music: Boolean, continueMusic: Boolean) =
+        "slideshow?resume=$resume&music=$music&continueMusic=$continueMusic"
 }
 
 @Composable
@@ -45,8 +45,8 @@ fun SlideShowApp() {
                 val vm: SelectionViewModel = viewModel(factory = factory)
                 SelectionScreen(
                     viewModel = vm,
-                    onStartSlideshow = { resume, music ->
-                        navController.navigate(Routes.slideshow(resume, music)) {
+                    onStartSlideshow = { resume, music, continueMusic ->
+                        navController.navigate(Routes.slideshow(resume, music, continueMusic)) {
                             launchSingleTop = true
                         }
                     },
@@ -57,15 +57,18 @@ fun SlideShowApp() {
                 route = Routes.SLIDESHOW,
                 arguments = listOf(
                     navArgument("resume") { type = NavType.BoolType; defaultValue = false },
-                    navArgument("music") { type = NavType.BoolType; defaultValue = true }
+                    navArgument("music") { type = NavType.BoolType; defaultValue = true },
+                    navArgument("continueMusic") { type = NavType.BoolType; defaultValue = false }
                 )
             ) { entry ->
                 val resume = entry.arguments?.getBoolean("resume") ?: false
                 val music = entry.arguments?.getBoolean("music") ?: true
+                val continueMusic = entry.arguments?.getBoolean("continueMusic") ?: false
                 val vm: SlideshowViewModel = viewModel(factory = factory)
                 // Второй вопрос диалога запуска: решение про музыку применяем до старта.
                 LaunchedEffect(Unit) {
                     vm.setMusicEnabledForSession(music)
+                    vm.startMusicSession(continueMusic)
                     if (resume) vm.resumeFromLastSession()
                 }
                 SlideshowScreen(

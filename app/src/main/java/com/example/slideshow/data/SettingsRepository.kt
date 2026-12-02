@@ -52,6 +52,8 @@ class SettingsRepository(private val context: Context) {
         val MUSIC_KIND = stringPreferencesKey("music_kind")
         val MUSIC_TRACKS = stringPreferencesKey("music_tracks")
         val MUSIC_SHUFFLE = booleanPreferencesKey("music_shuffle")
+        val MUSIC_POSITION_INDEX = intPreferencesKey("music_position_index")
+        val MUSIC_POSITION_MS = longPreferencesKey("music_position_ms")
 
         val SLIDESHOW_URIS = stringPreferencesKey("slideshow_uris")
         val SLIDESHOW_POSITION = intPreferencesKey("slideshow_position")
@@ -117,6 +119,33 @@ class SettingsRepository(private val context: Context) {
 
     suspend fun setMusicShuffle(shuffle: Boolean) {
         context.dataStore.edit { it[Keys.MUSIC_SHUFFLE] = shuffle }
+    }
+
+    // Позиция трека на момент выхода из слайд-шоу. Нужна для варианта
+    // «Продолжить музыку» и переживает смерть процесса.
+    suspend fun saveMusicPosition(index: Int, positionMs: Long) {
+        context.dataStore.edit {
+            it[Keys.MUSIC_POSITION_INDEX] = index.coerceAtLeast(0)
+            it[Keys.MUSIC_POSITION_MS] = positionMs.coerceAtLeast(0L)
+        }
+    }
+
+    suspend fun loadMusicPosition(): Pair<Int, Long>? {
+        val data = try {
+            context.dataStore.data.first()
+        } catch (e: Exception) {
+            return null
+        }
+        val index = data[Keys.MUSIC_POSITION_INDEX] ?: return null
+        val positionMs = data[Keys.MUSIC_POSITION_MS] ?: return null
+        return index to positionMs
+    }
+
+    suspend fun clearMusicPosition() {
+        context.dataStore.edit {
+            it.remove(Keys.MUSIC_POSITION_INDEX)
+            it.remove(Keys.MUSIC_POSITION_MS)
+        }
     }
 
     private fun parseMusicTracks(raw: String?): List<MusicTrack> {

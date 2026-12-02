@@ -20,6 +20,9 @@ import java.io.File
  * SlideshowViewModel — здесь только состояние ExoPlayer и обработка ошибок.
  */
 class MusicController(context: Context) {
+
+    /** Позиция в плейлисте, с которой можно продолжить воспроизведение. */
+    data class MusicPosition(val index: Int, val positionMs: Long)
     private val player: ExoPlayer = ExoPlayer.Builder(context.applicationContext)
         .setAudioAttributes(
             AudioAttributes.Builder()
@@ -40,6 +43,12 @@ class MusicController(context: Context) {
     // stop() очищает media items — при следующем запуске их надо загрузить заново,
     // даже если список треков в конфиге не изменился.
     private var mediaReady = false
+    // Позиция, на которой остановился прошлый показ: нужна для варианта
+    // «Продолжить музыку» в диалоге запуска.
+    private var savedPosition: MusicPosition? = null
+    // Отложенный seek: плеер мог быть ещё не готов (configure/prepare идут
+    // асинхронно), поэтому применяем позицию, когда медиа уже загружено.
+    private var pendingSeek: MusicPosition? = null
     private val musicRoot = File(context.applicationContext.filesDir, "music").canonicalFile
 
     init {
@@ -96,6 +105,7 @@ class MusicController(context: Context) {
             player.setMediaItems(safeConfig.tracks.map { MediaItem.fromUri(it.uri) })
             mediaReady = safeConfig.tracks.isNotEmpty()
             if (mediaReady) player.prepare()
+            applyPendingSeek()
         }
         applyState()
     }
@@ -126,6 +136,10 @@ class MusicController(context: Context) {
     }
 
     fun stop() {
+        // Фиксируем позицию ДО stop(): после clearMediaItems её уже не узнать.
+        // Даже если вызывающий не сохранит её в DataStore, «Продолжить музыку»
+        // внутри текущего процесса сработает.
+        savedPosition = capturePosition() ?: savedPosition
         desiredPlaying = false
         mediaReady = false
         // Сеанс показа закончился — настройка из диалога больше не должна
@@ -133,6 +147,44 @@ class MusicController(context: Context) {
         enabledOverride = null
         player.stop()
         player.clearMediaItems()
+    }
+
+    /** Текущая позиция трека для сохранения между сеансами. */
+    fun capturePosition(): MusicPosition? {
+        if (config.tracks.isEmpty()) return null
+        if (!mediaReady) return savedPosition
+        val index = player.currentMediaItemIndex
+        if (index < 0 || index >= config.tracks.size) return savedPosition
+        return MusicPosition(index, player.currentPosition.coerceAtLeast(0L))
+    }
+
+    /** «Продолжить музыку»: встать на сохранённую позицию и играть дальше. */
+    fun resumeFrom(position: MusicPosition?) {
+        if (position == null) {
+            restartFromBeginning()
+            return
+        }
+        savedPosition = position
+        pendingSeek = position
+        if (mediaReady) applyPendingSeek()
+    }
+
+    /** «Музыка с начала»: сбросить сохранённую позицию и начать первый трек. */
+    fun restartFromBeginning() {
+        savedPosition = null
+        pendingSeek = null
+        if (mediaReady) player.seekToDefaultPosition()
+    }
+
+    private fun applyPendingSeek() {
+        val position = pendingSeek ?: return
+        if (config.tracks.isEmpty()) {
+            pendingSeek = null
+            return
+        }
+        pendingSeek = null
+        val index = position.index.coerceIn(0, config.tracks.lastIndex)
+        player.seekTo(index, position.positionMs.coerceAtLeast(0L))
     }
 
     fun release() {

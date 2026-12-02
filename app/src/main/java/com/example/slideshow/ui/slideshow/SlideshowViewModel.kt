@@ -229,6 +229,23 @@ class SlideshowViewModel(
         persistSession()
     }
 
+    // Старт музыки для нового показа: «Продолжить музыку» встаёт на позицию,
+    // сохранённую при прошлом выходе, «Музыка с начала» — на первый трек.
+    fun startMusicSession(continueMusic: Boolean) {
+        viewModelScope.launch {
+            val saved = if (continueMusic) {
+                settingsRepository.loadMusicPosition()?.let { (index, positionMs) ->
+                    MusicController.MusicPosition(index, positionMs)
+                }
+            } else {
+                null
+            }
+            if (saved != null) musicController.resumeFrom(saved)
+            else musicController.restartFromBeginning()
+            syncMusic()
+        }
+    }
+
     // SEC-14: при сворачивании приложения показ встаёт на паузу, а не листает
     // фото в фоне (иначе экран/батарея/трафик тратятся на невидимый показ).
     // Запоминаем, шло ли воспроизведение, чтобы восстановить его при возврате.
@@ -363,6 +380,9 @@ class SlideshowViewModel(
     fun persistSession() {
         val state = _uiState.value
         if (state.images.isEmpty()) return
+        // Позицию плеера читаем на вызывающем (main) потоке: ExoPlayer нельзя
+        // дёргать из Dispatchers.IO. Дальше в фоне только запись в DataStore.
+        val musicPosition = musicController.capturePosition()
         persistScope.launch {
             // onCleared вызывает persistSession() и сразу cancel(): без
             // NonCancellable последняя запись позиции не успевала выполниться,
@@ -374,6 +394,14 @@ class SlideshowViewModel(
                     currentUri = state.current?.toString(),
                     total = state.total
                 )
+                if (musicPosition != null) {
+                    settingsRepository.saveMusicPosition(
+                        musicPosition.index,
+                        musicPosition.positionMs
+                    )
+                } else {
+                    settingsRepository.clearMusicPosition()
+                }
             }
         }
     }

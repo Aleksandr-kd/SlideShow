@@ -99,4 +99,6 @@
     </plurals>
     <string name="resume_music_on">Играть во время показа</string>
     <string name="resume_music_off">Без музыки</string>
+    <string name="resume_music_continue">Продолжить музыку</string>
+    <string name="resume_music_from_start">Музыка с начала</string>
 </resources>

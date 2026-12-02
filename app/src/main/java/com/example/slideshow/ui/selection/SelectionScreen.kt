@@ -110,7 +110,7 @@ import kotlin.math.roundToInt
 @Composable
 fun SelectionScreen(
     viewModel: SelectionViewModel,
-    onStartSlideshow: (resume: Boolean, music: Boolean) -> Unit,
+    onStartSlideshow: (resume: Boolean, music: Boolean, continueMusic: Boolean) -> Unit,
     onOpenSettings: () -> Unit
 ) {
     val uiState by viewModel.uiState.collectAsState()
@@ -164,8 +164,13 @@ fun SelectionScreen(
     var showResumeDialog by remember { mutableStateOf(false) }
     // Второй вопрос диалога: решение про музыку для конкретного запуска.
     var dialogMusicEnabled by remember { mutableStateOf(true) }
+    // Решение «Продолжить музыку» (true) или «Музыка с начала» (false).
+    var dialogContinueMusic by remember { mutableStateOf(true) }
     LaunchedEffect(showResumeDialog) {
-        if (showResumeDialog) dialogMusicEnabled = uiState.music.enabled
+        if (showResumeDialog) {
+            dialogMusicEnabled = uiState.music.enabled
+            dialogContinueMusic = true
+        }
     }
 
     // Bottom sheet «Просмотреть выбранное» — сетка выделенных фото, где можно
@@ -308,7 +313,7 @@ fun SelectionScreen(
             Button(
                 onClick = {
                     if (uiState.canResume) showResumeDialog = true
-                    else onStartSlideshow(false, uiState.music.enabled)
+                    else onStartSlideshow(false, uiState.music.enabled, false)
                 },
                 enabled = uiState.images.isNotEmpty(),
                 modifier = Modifier
@@ -387,19 +392,38 @@ fun SelectionScreen(
                                 style = MaterialTheme.typography.bodySmall
                             )
                         }
+                        // Вопрос 3 — с какого места играть музыку. Показываем
+                        // только когда музыка реально включена в этом показе.
+                        if (dialogMusicEnabled) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Switch(
+                                    checked = dialogContinueMusic,
+                                    onCheckedChange = { dialogContinueMusic = it }
+                                )
+                                Spacer(Modifier.width(8.dp))
+                                Text(
+                                    stringResource(
+                                        if (dialogContinueMusic) R.string.resume_music_continue
+                                        else R.string.resume_music_from_start
+                                    ),
+                                    style = MaterialTheme.typography.bodySmall
+                                )
+                            }
+                        }
                     }
                 }
             },
             confirmButton = {
                 TextButton(onClick = {
                     showResumeDialog = false
-                    onStartSlideshow(true, dialogMusicEnabled)
+                    onStartSlideshow(true, dialogMusicEnabled, dialogContinueMusic)
                 }) { Text(stringResource(R.string.resume_continue)) }
             },
             dismissButton = {
                 TextButton(onClick = {
                     showResumeDialog = false
-                    onStartSlideshow(false, dialogMusicEnabled)
+                    // Показ заново — музыка тоже с начала, независимо от переключателя.
+                    onStartSlideshow(false, dialogMusicEnabled, false)
                 }) { Text(stringResource(R.string.resume_restart)) }
             }
         )
