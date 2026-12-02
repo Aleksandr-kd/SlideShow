@@ -97,7 +97,17 @@ class HeicDecoder(
         if (declaredLength > limit) {
             throw IllegalStateException("HEIC file too large: $declaredLength bytes")
         }
-        // Читаем поток порциями и проверяем лимит ДО записи очередного куска.
+
+        // SEC-04 (single buffer): если размер известен заранее (файл или
+        // провайдер, отдающий длину), читаем сразу в один ByteArray точного
+        // размера. Раньше путь шёл через okio.Buffer + readByteArray(), и на
+        // пике в памяти лежали и сегменты Buffer, и итоговый массив (2× файл).
+        if (declaredLength in 1L..limit) {
+            return readExact(declaredLength.toInt())
+        }
+
+        // Размер неизвестен (типичный content:// из Photo Picker/SAF): читаем
+        // поток порциями и проверяем лимит ДО записи очередного куска.
         // readByteArray() сначала тянул весь файл в память, поэтому content://
         // с неизвестным размером мог уронить процесс ещё до проверки :109.
         val out = Buffer()
@@ -119,6 +129,22 @@ class HeicDecoder(
 
         if (out.size == 0L) throw IllegalStateException("HEIC empty input")
         return out.readByteArray()
+    }
+
+    /** Точный буфер под уже известную длину — без промежуточной копии. */
+    private fun readExact(length: Int): ByteArray {
+        val bytes = ByteArray(length)
+        var offset = 0
+        source.source().use { input ->
+            while (offset < length) {
+                val read = input.read(bytes, offset, length - offset)
+                if (read == -1) break
+                offset += read
+            }
+        }
+        if (offset == 0) throw IllegalStateException("HEIC empty input")
+        // Провайдер мог отдать длину больше фактической — обрезаем.
+        return if (offset == length) bytes else bytes.copyOf(offset)
     }
 
     private fun decodeWithLibheif(inputBytes: ByteArray): DecodeResult {
