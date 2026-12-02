@@ -85,10 +85,18 @@ class SelectionViewModel(
                 // M-06: чтение prefs + persistedUriPermissions — binder/диск,
                 // поэтому начальный список грузим в IO, а не в конструкторе
                 // на главном потоке. loading=true скрывает «пустой» экран.
-                val valid = withContext(Dispatchers.IO) { imageRepository.retainReadableUris() }
-                _uiState.update {
-                    val images = if (it.images.isEmpty()) valid else it.images
-                    it.copy(images = images, loading = false)
+                try {
+                    val valid = withContext(Dispatchers.IO) { imageRepository.retainReadableUris() }
+                    _uiState.update {
+                        val images = if (it.images.isEmpty()) valid else it.images
+                        it.copy(images = images)
+                    }
+                } catch (e: Exception) {
+                    // Даже если валидация упала, не оставляем вечный спиннер:
+                    // показываем пустой экран, как было до выноса в IO.
+                    Log.w("Selection", "Не удалось загрузить список изображений", e)
+                } finally {
+                    _uiState.update { it.copy(loading = false) }
                 }
             }
             refreshCanResume()
