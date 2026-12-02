@@ -49,7 +49,7 @@
     <!-- Settings -->
     <string name="settings_title">Настройки</string>
     <string name="settings_back">Назад</string>
-    <string name="settings_speed">Скорость показа</string>
+    <string name="settings_speed">Время показа</string>
     <string name="settings_speed_edit">Ввести своё время</string>
     <string name="settings_play_order">Порядок показа</string>
     <string name="settings_order_sequential">Последовательно</string>
