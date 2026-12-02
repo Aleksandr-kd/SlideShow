@@ -146,3 +146,13 @@
   - [x] 23.8. L-05: музыка — только `file://` с каноническим родителем `filesDir/music` (фильтр в `SettingsRepository` и `MusicController`); фото — `content://` с persisted read grant, tree-дети проверяются по префиксу дерева
   - [x] 23.9. L-08: `*.apk` и `*.aab` добавлены в `.gitignore`
   - [x] 23.10. Debug + R8 release собраны
+- [x] 24. Security-аудит 2, вторая волна безопасных фиксов (каждый — отдельный коммит, точка отката `audit-baseline-2026-12-02` = `dfe7bc5`):
+  - [x] 24.1. M-01: причины отказа музыки — типизированный `MusicFailure`/`MusicException` вместо сырого `e.message`; экран показывает локализованную строку, пути и детали провайдера в UI не попадают
+  - [x] 24.2. M-02: DataStore переживает битый `settings.preferences_pb` (`ReplaceFileCorruptionHandler` + `catch` на IOException), `loadSlideshowState` возвращает `null` вместо исключения
+  - [x] 24.3. M-03: `addImages` обёрнут в try/catch/finally — отозванный грант/сбой провайдера не оставляет вечный loading и не роняет процесс; добавлен диалог ошибки
+  - [x] 24.4. M-04: `persistSession` пишет под `NonCancellable` — `cancel()` в `onCleared` больше не теряет последнюю позицию для «Продолжить»
+  - [x] 24.5. M-05: HEIC при известной длине читается сразу в один `ByteArray` без промежуточного `okio.Buffer` (пик 2× файла убран); путь для content:// с неизвестным размером не изменён
+  - [x] 24.6. M-06: начальный список на экране выбора и очистка сиротских tmp вынесены с главного потока (binder `persistedUriPermissions` + диск)
+  - [x] 24.7. Пропущено осознанно: H-01 (замена libheif/libde265 — нет проверенной сборки ≥1.23.3), M-07 (consent MyTracker — меняет поведение и требует UI/политики), M-08 (dependency verification — отдельная инфраструктура), L-06/L-07/P-01 (запрещены без отдельной команды)
+  - [x] 24.8. Debug + R8 release собраны, регрессии HEIC 48–200 МП / pause-resume / гранты / музыка проверены
+
