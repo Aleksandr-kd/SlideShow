@@ -31,7 +31,11 @@ data class SelectionUiState(
     val canResume: Boolean = false,
     val startButtonPosition: StartButtonPosition = StartButtonPosition.CENTER,
     // Третья плитка и второй вопрос диалога запуска читают одно и то же состояние.
-    val music: MusicConfig = MusicConfig()
+    val music: MusicConfig = MusicConfig(),
+    // Копирование трека/обход папки идут в IO — пока идёт, плитка показывает прогресс.
+    val musicBusy: Boolean = false,
+    // Понятная пользователю причина отказа (нет музыки в папке, слишком большой файл).
+    val musicError: String? = null
 )
 
 class SelectionViewModel(
@@ -141,7 +145,19 @@ class SelectionViewModel(
     // DataStore-ключ и не может перетирать список изображений.
     fun setMusicFile(uri: Uri) {
         viewModelScope.launch {
+            _uiState.update { it.copy(musicBusy = true, musicError = null) }
             runCatching { withContext(Dispatchers.IO) { musicRepository.setSingleTrack(uri) } }
+                .onFailure { e -> _uiState.update { it.copy(musicError = e.message) } }
+            _uiState.update { it.copy(musicBusy = false) }
+        }
+    }
+
+    fun setMusicFolder(treeUri: Uri) {
+        viewModelScope.launch {
+            _uiState.update { it.copy(musicBusy = true, musicError = null) }
+            runCatching { withContext(Dispatchers.IO) { musicRepository.setFolder(treeUri) } }
+                .onFailure { e -> _uiState.update { it.copy(musicError = e.message) } }
+            _uiState.update { it.copy(musicBusy = false) }
         }
     }
 
@@ -153,5 +169,13 @@ class SelectionViewModel(
 
     fun setMusicEnabled(enabled: Boolean) {
         viewModelScope.launch { settingsRepository.setMusicEnabled(enabled) }
+    }
+
+    fun setMusicShuffle(shuffle: Boolean) {
+        viewModelScope.launch { musicRepository.setShuffle(shuffle) }
+    }
+
+    fun clearMusicError() {
+        _uiState.update { it.copy(musicError = null) }
     }
 }

@@ -18,8 +18,24 @@
     <string name="selection_gallery_hint">Выбрать фото</string>
     <string name="selection_usb_hint">Выбрать папку</string>
     <string name="selection_music">Фоновая музыка</string>
-    <string name="selection_music_hint">Выбрать трек</string>
+    <string name="selection_music_hint">Выбрать трек или папку</string>
     <string name="selection_music_clear">Убрать музыку</string>
+    <plurals name="selection_music_folder_count">
+        <item quantity="one">Папка · %1$d трек</item>
+        <item quantity="few">Папка · %1$d трека</item>
+        <item quantity="many">Папка · %1$d треков</item>
+        <item quantity="other">Папка · %1$d трека</item>
+    </plurals>
+    <string name="music_loading">Читаю музыку…</string>
+    <string name="music_pick_title">Фоновая музыка</string>
+    <string name="music_pick_hint">Играет только во время показа. На паузе ставится на паузу.</string>
+    <string name="music_pick_track">Один трек</string>
+    <string name="music_pick_track_hint">Выбрать файл — он будет повторяться</string>
+    <string name="music_pick_folder">Папка с музыкой</string>
+    <string name="music_pick_folder_hint">Плейлист из папки, до 200 треков</string>
+    <string name="music_shuffle">Перемешивать треки</string>
+    <string name="music_error_title">Не удалось добавить музыку</string>
+    <string name="action_ok">Понятно</string>
     <string name="action_delete">Удалить</string>
 
     <!-- Settings -->
@@ -63,6 +79,12 @@
     <string name="resume_continue">Продолжить</string>
     <string name="resume_restart">Начать заново</string>
     <string name="resume_music_label">Фоновая музыка: %1$s</string>
+    <plurals name="resume_music_folder">
+        <item quantity="one">Фоновая музыка: папка · %1$d трек</item>
+        <item quantity="few">Фоновая музыка: папка · %1$d трека</item>
+        <item quantity="many">Фоновая музыка: папка · %1$d треков</item>
+        <item quantity="other">Фоновая музыка: папка · %1$d трека</item>
+    </plurals>
     <string name="resume_music_on">Играть во время показа</string>
     <string name="resume_music_off">Без музыки</string>
 </resources>

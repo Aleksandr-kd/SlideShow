@@ -1,8 +1,10 @@
 package com.example.slideshow.data
 
 import android.content.Context
+import android.content.Intent
 import android.net.Uri
 import android.provider.DocumentsContract
+import androidx.documentfile.provider.DocumentFile
 import com.example.slideshow.model.MusicConfig
 import com.example.slideshow.model.MusicSourceKind
 import com.example.slideshow.model.MusicTrack
@@ -54,24 +56,123 @@ class MusicRepository(
         settingsRepository.setMusicConfig(MusicConfig())
     }
 
+    /**
+     * Выбрать папку с музыкой и собрать из неё плейлист.
+     *
+     * Ограничения выбраны так, чтобы сканирование не могло повесить устройство:
+     * глубина 3, не больше [MAX_FOLDER_TRACKS] треков, общий бюджет [MAX_FOLDER_BYTES].
+     * Битые и нечитаемые файлы пропускаются по одному — одна плохая песня не
+     * должна ломать весь плейлист.
+     *
+     * @return сколько треков удалось добавить
+     */
+    suspend fun setFolder(treeUri: Uri): Int = withContext(Dispatchers.IO) {
+        persistTreeGrant(treeUri)
+        val root = DocumentFile.fromTreeUri(context, treeUri)
+            ?: throw IOException("Папка недоступна")
+
+        val found = collectAudioFiles(root)
+        if (found.isEmpty()) throw IOException("В папке нет музыки")
+
+        // Порядок фиксируем по имени: одинаковый плейлист при каждом запуске,
+        // а не «как отдал провайдер». Перемешивание — отдельный флаг конфига.
+        val ordered = found.sortedBy { it.second.lowercase() }
+        val copied = ArrayList<MusicTrack>(ordered.size)
+        var budget = MAX_FOLDER_BYTES
+        // Папка уже могла быть создана предыдущим выбором, повторно не проверяем.
+        musicDir().apply { if (!exists() && !mkdirs()) throw IOException("Не удалось создать папку музыки") }
+
+        for ((uri, name) in ordered) {
+            if (copied.size >= MAX_FOLDER_TRACKS) break
+            if (budget <= 0) break
+            val size = querySize(uri)
+            if (size != null && size > minOf(budget, maxTrackBytes)) continue
+            // Один битый/нечитаемый файл не должен ломать весь плейлист:
+            // пропускаем его и идём дальше по списку.
+            val copy = runCatching { copyToInternal(uri, name, budget) }.getOrNull() ?: continue
+            budget -= File(copy.path ?: continue).length()
+            copied += MusicTrack(uri = copy, name = displayName(name))
+        }
+
+        if (copied.isEmpty()) {
+            throw IOException("Не удалось прочитать ни одного файла")
+        }
+
+        val previous = settingsRepository.getMusicConfig()
+        settingsRepository.setMusicConfig(
+            MusicConfig(
+                kind = MusicSourceKind.FOLDER,
+                tracks = copied,
+                enabled = true,
+                shuffle = previous.shuffle
+            )
+        )
+        deleteCopies(previous)
+        copied.size
+    }
+
+    suspend fun setShuffle(shuffle: Boolean) {
+        settingsRepository.setMusicShuffle(shuffle)
+    }
+
+    // Грант на дерево нужен не для игры (файлы копируются внутрь), а чтобы
+    // повторный выбор той же папки не требовал подтверждения заново.
+    private fun persistTreeGrant(uri: Uri) {
+        runCatching {
+            context.contentResolver.takePersistableUriPermission(
+                uri, Intent.FLAG_GRANT_READ_URI_PERMISSION
+            )
+        }
+    }
+
+    // Итеративный BFS (без рекурсии): очередь хранит только папки. Симметрично
+    // обходу фото в ImageRepository, чтобы одинаково вести себя на каталогах
+    // с тысячами файлов.
+    private fun collectAudioFiles(root: DocumentFile): List<Pair<Uri, String>> {
+        val result = ArrayList<Pair<Uri, String>>()
+        val queue = ArrayDeque<Pair<DocumentFile, Int>>()
+        queue.addLast(root to 0)
+        while (queue.isNotEmpty() && result.size < MAX_FOLDER_TRACKS) {
+            val (doc, depth) = queue.removeFirst()
+            if (doc.isDirectory) {
+                if (depth + 1 > MAX_FOLDER_DEPTH) continue
+                runCatching { doc.listFiles() }.getOrNull()
+                    ?.forEach { queue.addLast(it to depth + 1) }
+            } else if (doc.isFile) {
+                val name = doc.name ?: continue
+                if (!isAudio(name, doc.type)) continue
+                val uri = doc.uri
+                if (querySize(uri)?.let { it > maxTrackBytes } == true) continue
+                result += uri to name
+            }
+        }
+        return result
+    }
+
     private fun isAudio(name: String, mime: String?): Boolean {
         if (name.startsWith(".") || name.startsWith("._")) return false
         if (!mime.isNullOrEmpty() && mime.startsWith("audio/")) return true
         return AUDIO_EXTENSIONS.any { name.endsWith(it, ignoreCase = true) }
     }
 
-    private fun copyToInternal(uri: Uri, name: String): Uri {
+    private fun copyToInternal(uri: Uri, name: String, byteBudget: Long = maxTrackBytes): Uri {
         val dir = musicDir().apply { if (!exists() && !mkdirs()) throw IOException("Не удалось создать папку музыки") }
+        val limit = minOf(byteBudget, maxTrackBytes)
         val declaredSize = querySize(uri)
-        if (declaredSize != null && declaredSize > maxTrackBytes) {
+        if (declaredSize != null && declaredSize > limit) {
             throw IOException("Файл слишком большой")
         }
         // Требуем место под реальный размер, если он известен; иначе — под потолок.
-        if (dir.usableSpace < (declaredSize ?: maxTrackBytes)) {
+        if (dir.usableSpace < (declaredSize ?: limit)) {
             throw IOException("Недостаточно свободного места")
         }
 
-        val target = File(dir, "${System.currentTimeMillis()}_${sanitize(name)}")
+        // nanoTime: при копировании папки несколько файлов попадают в одну
+        // миллисекунду, и одинаковые имена затирали бы друг друга.
+        var target: File
+        do {
+            target = File(dir, "${System.nanoTime()}_${sanitize(name)}")
+        } while (target.exists())
         var written = 0L
         try {
             val input = context.contentResolver.openInputStream(uri)
@@ -83,7 +184,7 @@ class MusicRepository(
                         val read = stream.read(buffer)
                         if (read <= 0) break
                         written += read
-                        if (written > maxTrackBytes) throw IOException("Файл слишком большой")
+                        if (written > limit) throw IOException("Файл слишком большой")
                         out.write(buffer, 0, read)
                     }
                 }
@@ -146,5 +247,14 @@ class MusicRepository(
 
     private companion object {
         val AUDIO_EXTENSIONS = listOf(".mp3", ".m4a", ".aac", ".ogg", ".oga", ".opus", ".wav", ".flac", ".mid", ".midi")
+
+        // Лимиты обхода папки: без них каталог с тысячами файлов превращается
+        // в многосекундный ANR и копирование мегабайтов «на всякий случай».
+        const val MAX_FOLDER_TRACKS = 200
+        const val MAX_FOLDER_DEPTH = 3
+
+        // Общий бюджет на одну папку: 500 МБ — практический потолок, чтобы не
+        // забить пользовательское хранилище и не упереться в OOM копирования.
+        const val MAX_FOLDER_BYTES = 500L * 1024 * 1024
     }
 }

@@ -34,6 +34,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.DeleteSweep
+import androidx.compose.material.icons.filled.LibraryMusic
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material.icons.filled.Settings
@@ -69,6 +70,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -76,6 +78,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import com.example.slideshow.R
 import com.example.slideshow.model.MusicConfig
+import com.example.slideshow.model.MusicSourceKind
 import com.example.slideshow.model.StartButtonPosition
 import androidx.compose.material3.windowsizeclass.ExperimentalMaterial3WindowSizeClassApi
 import androidx.compose.material3.windowsizeclass.WindowWidthSizeClass
@@ -143,6 +146,11 @@ fun SelectionScreen(
         ActivityResultContracts.OpenDocument()
     ) { uri -> if (uri != null) viewModel.setMusicFile(uri) }
 
+    // Второй вариант источника: папка с музыкой (плейлист).
+    val musicFolderPicker = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocumentTree()
+    ) { treeUri -> if (treeUri != null) viewModel.setMusicFolder(treeUri) }
+
     // Выбранные для удаления фото (Set из строковых URI, сохраняется при повороте).
     var selectedUris by rememberSaveable { mutableStateOf(setOf<String>()) }
 
@@ -158,6 +166,9 @@ fun SelectionScreen(
     // Bottom sheet «Просмотреть выбранное» — сетка выделенных фото, где можно
     // быстро снять выделение или удалить отдельные кадры.
     var showSelectedSheet by remember { mutableStateOf(false) }
+
+    // Тап по плитке музыки открывает выбор источника: один трек или папка.
+    var showMusicSheet by remember { mutableStateOf(false) }
 
     // При каждом возврате на этот экран (в т.ч. после выхода из слайд-шоу)
     // перечитываем сохранённую сессию — иначе canResume остаётся устаревшим
@@ -229,7 +240,8 @@ fun SelectionScreen(
                                     usbPicker = usbPicker,
                                     isWide = isWide,
                                     musicConfig = uiState.music,
-                                    onPickMusic = { musicPicker.launch(arrayOf("audio/*")) },
+                                    musicBusy = uiState.musicBusy,
+                                    onPickMusic = { showMusicSheet = true },
                                     onClearMusic = { viewModel.clearMusic() }
                                 )
                                 if (uiState.images.isNotEmpty()) {
@@ -342,10 +354,20 @@ fun SelectionScreen(
                     // Вопрос 2 — про музыку. Показываем только если трек выбран,
                     // иначе не дёргаем пользователя лишним переключателем.
                     val track = uiState.music.tracks.firstOrNull()
-                    if (track != null) {
+                    val musicLabel = when {
+                        uiState.music.kind == MusicSourceKind.FOLDER && track != null ->
+                            pluralStringResource(
+                                R.plurals.resume_music_folder,
+                                uiState.music.tracks.size,
+                                uiState.music.tracks.size
+                            )
+                        track != null -> stringResource(R.string.resume_music_label, track.name)
+                        else -> null
+                    }
+                    if (musicLabel != null) {
                         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                         Text(
-                            text = stringResource(R.string.resume_music_label, track.name),
+                            text = musicLabel,
                             style = MaterialTheme.typography.bodyMedium
                         )
                         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -375,6 +397,79 @@ fun SelectionScreen(
                     showResumeDialog = false
                     onStartSlideshow(false, dialogMusicEnabled)
                 }) { Text(stringResource(R.string.resume_restart)) }
+            }
+        )
+    }
+
+    // Выбор источника музыки: один трек или папка с плейлистом. Оба пути
+    // складываются в одну модель MusicConfig, поэтому плееру всё равно, что выбрали.
+    if (showMusicSheet) {
+        ModalBottomSheet(onDismissRequest = { showMusicSheet = false }) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp)
+                    .padding(bottom = 24.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text(
+                    stringResource(R.string.music_pick_title),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold
+                )
+                Text(
+                    stringResource(R.string.music_pick_hint),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                MusicOptionRow(
+                    icon = { Icon(Icons.Filled.MusicNote, contentDescription = null) },
+                    title = stringResource(R.string.music_pick_track),
+                    subtitle = stringResource(R.string.music_pick_track_hint)
+                ) {
+                    showMusicSheet = false
+                    musicPicker.launch(arrayOf("audio/*"))
+                }
+                MusicOptionRow(
+                    icon = { Icon(Icons.Filled.LibraryMusic, contentDescription = null) },
+                    title = stringResource(R.string.music_pick_folder),
+                    subtitle = stringResource(R.string.music_pick_folder_hint)
+                ) {
+                    showMusicSheet = false
+                    musicFolderPicker.launch(null)
+                }
+                // Перемешивание имеет смысл только для плейлиста из папки.
+                if (uiState.music.kind == MusicSourceKind.FOLDER && uiState.music.hasMusic) {
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            stringResource(R.string.music_shuffle),
+                            style = MaterialTheme.typography.bodyMedium,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Switch(
+                            checked = uiState.music.shuffle,
+                            onCheckedChange = { viewModel.setMusicShuffle(it) }
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    // Ошибка выбора музыки: неподдерживаемый формат, пустая папка, нет места.
+    uiState.musicError?.let { message ->
+        AlertDialog(
+            onDismissRequest = { viewModel.clearMusicError() },
+            title = { Text(stringResource(R.string.music_error_title)) },
+            text = { Text(message) },
+            confirmButton = {
+                TextButton(onClick = { viewModel.clearMusicError() }) {
+                    Text(stringResource(R.string.action_ok))
+                }
             }
         )
     }
@@ -467,6 +562,7 @@ private fun PickerRow(
     usbPicker: androidx.activity.result.ActivityResultLauncher<android.net.Uri?>,
     isWide: Boolean,
     musicConfig: MusicConfig,
+    musicBusy: Boolean,
     onPickMusic: () -> Unit,
     onClearMusic: () -> Unit
 ) {
@@ -516,12 +612,13 @@ private fun PickerRow(
         ) {
             OutlinedButton(
                 onClick = onPickMusic,
+                enabled = !musicBusy,
                 modifier = Modifier.fillMaxSize(),
                 shape = RoundedCornerShape(24.dp)
             ) {
-                MusicPickerContent(config = musicConfig, isWide = isWide)
+                MusicPickerContent(config = musicConfig, isWide = isWide, busy = musicBusy)
             }
-            if (musicConfig.hasMusic) {
+            if (musicConfig.hasMusic && !musicBusy) {
                 IconButton(
                     onClick = onClearMusic,
                     modifier = Modifier
@@ -541,10 +638,51 @@ private fun PickerRow(
 }
 
 @Composable
-private fun MusicPickerContent(config: MusicConfig, isWide: Boolean) {
+private fun MusicOptionRow(
+    icon: @Composable () -> Unit,
+    title: String,
+    subtitle: String,
+    onClick: () -> Unit
+) {
+    Surface(
+        shape = RoundedCornerShape(18.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp)
+        ) {
+            icon()
+            Spacer(Modifier.width(14.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                Text(
+                    subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun MusicPickerContent(config: MusicConfig, isWide: Boolean, busy: Boolean = false) {
     val label = stringResource(R.string.selection_music)
-    val hint = config.tracks.firstOrNull()?.name
-        ?: stringResource(R.string.selection_music_hint)
+    val hint = when {
+        busy -> stringResource(R.string.music_loading)
+        config.kind == MusicSourceKind.FOLDER && config.tracks.isNotEmpty() ->
+            pluralStringResource(
+                R.plurals.selection_music_folder_count,
+                config.tracks.size,
+                config.tracks.size
+            )
+        config.tracks.firstOrNull() != null -> config.tracks.first().name
+        else -> stringResource(R.string.selection_music_hint)
+    }
     if (isWide) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Icon(

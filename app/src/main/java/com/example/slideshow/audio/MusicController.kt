@@ -45,17 +45,29 @@ class MusicController(context: Context) {
                 // Имя файла/URI не логируем (SEC-10).
                 Log.w("Music", "Playback error: ${error.errorCode}")
                 consecutiveErrors++
-                if (consecutiveErrors >= 2 || config.tracks.size <= 1) {
+                // Для плейлиста даём несколько попыток: подряд могут идти два
+                // битых файла, это не повод глушить музыку до конца показа.
+                val limit = if (config.tracks.size <= 1) 1 else MAX_SKIPPED_IN_A_ROW
+                if (consecutiveErrors >= limit) {
                     desiredPlaying = false
                     player.pause()
                 } else {
                     // Битый трек в плейлисте пропускаем, не останавливая показ.
+                    // После ошибки плеер в IDLE — без prepare() следующий трек
+                    // не загрузится и музыка просто замолчит.
                     player.seekToNextMediaItem()
+                    player.prepare()
                 }
             }
 
             override fun onPlaybackStateChanged(playbackState: Int) {
-                if (playbackState == Player.STATE_READY) consecutiveErrors = 0
+                if (playbackState == Player.STATE_READY) {
+                    consecutiveErrors = 0
+                    // prepare() асинхронный: play() мог прийти ДО того, как плеер
+                    // вышел из IDLE, и тогда трек не стартовал бы вообще.
+                    // Договариваем запуск здесь, когда плеер действительно готов.
+                    applyState()
+                }
             }
         })
     }
@@ -111,6 +123,14 @@ class MusicController(context: Context) {
             if (player.isPlaying) player.pause()
             return
         }
-        if (!player.isPlaying && player.playbackState != Player.STATE_IDLE) player.play()
+        // play() на STATE_IDLE (ещё не prepare) не даёт звука: ждём STATE_READY,
+        // колбэк onPlaybackStateChanged вызовет applyState повторно.
+        if (!player.isPlaying && player.playbackState == Player.STATE_READY) player.play()
+    }
+
+    private companion object {
+        // Сколько битых файлов подряд пропускаем, прежде чем признать, что
+        // играть нечего. Больше — риск бесконечного цикла переключений.
+        const val MAX_SKIPPED_IN_A_ROW = 5
     }
 }
