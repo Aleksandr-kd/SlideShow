@@ -8,6 +8,7 @@ import com.example.slideshow.model.Settings
 import com.example.slideshow.model.StartButtonPosition
 import com.example.slideshow.model.ThemeMode
 import com.example.slideshow.model.TransitionMode
+import com.example.slideshow.model.TransitionSpeed
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.stateIn
@@ -34,6 +35,10 @@ class SettingsViewModel(
 
     fun setTransition(transition: TransitionMode) {
         viewModelScope.launch { settingsRepository.setTransition(transition) }
+    }
+
+    fun setTransitionSpeed(speed: TransitionSpeed) {
+        viewModelScope.launch { settingsRepository.setTransitionSpeed(speed) }
     }
 
     fun setStartButtonPosition(position: StartButtonPosition) {

@@ -32,6 +32,7 @@ import androidx.compose.material.icons.automirrored.filled.FormatAlignLeft
 import androidx.compose.material.icons.automirrored.filled.FormatAlignRight
 import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.BlurLinear
+import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
@@ -41,6 +42,7 @@ import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.NightsStay
 import androidx.compose.material.icons.filled.SettingsBrightness
 import androidx.compose.material.icons.filled.Shuffle
+import androidx.compose.material.icons.filled.SlowMotionVideo
 import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.WbSunny
@@ -85,6 +87,7 @@ import com.example.slideshow.model.PlayOrder
 import com.example.slideshow.model.StartButtonPosition
 import com.example.slideshow.model.ThemeMode
 import com.example.slideshow.model.TransitionMode
+import com.example.slideshow.model.TransitionSpeed
 import kotlin.math.roundToInt
 
 private val speedOptions = listOf(
@@ -253,6 +256,32 @@ fun SettingsScreen(
                             modifier = Modifier.weight(1f)
                         )
                     }
+                }
+            }
+
+            // Скорость перехода — применяется только к анимации смены кадра,
+            // поэтому стоит отдельно от «Времени показа».
+            SettingsSection(stringResource(R.string.settings_transition_speed)) {
+                TransitionSpeed.entries.forEachIndexed { index, speed ->
+                    if (index > 0) {
+                        HorizontalDivider(
+                            modifier = Modifier.fillMaxWidth(),
+                            color = MaterialTheme.colorScheme.outlineVariant
+                        )
+                    }
+                    SettingsRadioRow(
+                        label = when (speed) {
+                            TransitionSpeed.SLOW -> stringResource(R.string.settings_transition_speed_slow)
+                            TransitionSpeed.MEDIUM -> stringResource(R.string.settings_transition_speed_medium)
+                            TransitionSpeed.FAST -> stringResource(R.string.settings_transition_speed_fast)
+                        },
+                        icon = when (speed) {
+                            TransitionSpeed.SLOW -> Icons.Filled.SlowMotionVideo
+                            TransitionSpeed.MEDIUM -> Icons.Filled.Speed
+                            TransitionSpeed.FAST -> Icons.Filled.Bolt
+                        },
+                        selected = settings.transitionSpeed == speed
+                    ) { viewModel.setTransitionSpeed(speed) }
                 }
             }
 

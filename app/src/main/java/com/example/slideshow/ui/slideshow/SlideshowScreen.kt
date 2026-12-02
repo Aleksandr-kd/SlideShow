@@ -289,7 +289,7 @@ fun SlideshowScreen(
                 }
             }
     ) {
-        val transitionDuration = state.speedMs.coerceAtMost(600).toInt()
+        val transitionDuration = state.transitionSpeed.durationMs
         AnimatedContent(
             targetState = current,
             transitionSpec = {

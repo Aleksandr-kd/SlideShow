@@ -21,6 +21,14 @@ enum class TransitionMode {
     FLIP
 }
 
+// Скорость анимации перехода. FAST — прежнее поведение (600 мс).
+// SLOW намеренно вдвое медленнее FAST, MEDIUM — между ними.
+enum class TransitionSpeed(val durationMs: Int) {
+    SLOW(1_200),
+    MEDIUM(900),
+    FAST(600)
+}
+
 enum class StartButtonPosition {
     LEFT,
     CENTER,
@@ -32,6 +40,7 @@ data class Settings(
     val playOrder: PlayOrder = PlayOrder.SEQUENTIAL,
     val theme: ThemeMode = ThemeMode.SYSTEM,
     val transition: TransitionMode = TransitionMode.CROSSFADE,
+    val transitionSpeed: TransitionSpeed = TransitionSpeed.FAST,
     val startButtonPosition: StartButtonPosition = StartButtonPosition.CENTER
 )
 

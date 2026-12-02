@@ -19,6 +19,7 @@ import com.example.slideshow.model.SlideshowSession
 import com.example.slideshow.model.StartButtonPosition
 import com.example.slideshow.model.ThemeMode
 import com.example.slideshow.model.TransitionMode
+import com.example.slideshow.model.TransitionSpeed
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.first
@@ -43,6 +44,7 @@ class SettingsRepository(private val context: Context) {
         val PLAY_ORDER = stringPreferencesKey("play_order")
         val THEME = stringPreferencesKey("theme")
         val TRANSITION = stringPreferencesKey("transition")
+        val TRANSITION_SPEED = stringPreferencesKey("transition_speed")
         val START_BUTTON_POSITION = stringPreferencesKey("start_button_position")
 
         // Фоновая музыка: один общий формат для одного трека и для папки.
@@ -65,6 +67,7 @@ class SettingsRepository(private val context: Context) {
                 playOrder = parsePlayOrder(prefs[Keys.PLAY_ORDER]),
                 theme = parseTheme(prefs[Keys.THEME]),
                 transition = parseTransition(prefs[Keys.TRANSITION]),
+                transitionSpeed = parseTransitionSpeed(prefs[Keys.TRANSITION_SPEED]),
                 startButtonPosition = parseStartButtonPosition(prefs[Keys.START_BUTTON_POSITION])
             )
         }
@@ -161,6 +164,10 @@ class SettingsRepository(private val context: Context) {
         context.dataStore.edit { it[Keys.TRANSITION] = transition.name }
     }
 
+    suspend fun setTransitionSpeed(speed: TransitionSpeed) {
+        context.dataStore.edit { it[Keys.TRANSITION_SPEED] = speed.name }
+    }
+
     suspend fun setStartButtonPosition(position: StartButtonPosition) {
         context.dataStore.edit { it[Keys.START_BUTTON_POSITION] = position.name }
     }
@@ -173,6 +180,9 @@ class SettingsRepository(private val context: Context) {
 
     private fun parseTransition(value: String?): TransitionMode =
         TransitionMode.entries.firstOrNull { it.name == value } ?: TransitionMode.CROSSFADE
+
+    private fun parseTransitionSpeed(value: String?): TransitionSpeed =
+        TransitionSpeed.entries.firstOrNull { it.name == value } ?: TransitionSpeed.FAST
 
     private fun parseStartButtonPosition(value: String?): StartButtonPosition =
         StartButtonPosition.entries.firstOrNull { it.name == value } ?: StartButtonPosition.CENTER

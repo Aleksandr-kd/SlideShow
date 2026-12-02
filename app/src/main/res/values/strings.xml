@@ -55,6 +55,10 @@
     <string name="settings_order_sequential">Последовательно</string>
     <string name="settings_order_shuffle">Перемешивание</string>
     <string name="settings_transitions">Переходы</string>
+    <string name="settings_transition_speed">Скорость перехода</string>
+    <string name="settings_transition_speed_slow">Медленно</string>
+    <string name="settings_transition_speed_medium">Средняя</string>
+    <string name="settings_transition_speed_fast">Быстро</string>
     <string name="settings_transition_none">Без перехода</string>
     <string name="settings_transition_crossfade">Плавно</string>
     <string name="settings_transition_slide">Сдвиг вбок</string>

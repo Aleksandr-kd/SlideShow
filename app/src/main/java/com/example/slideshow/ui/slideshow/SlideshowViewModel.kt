@@ -9,6 +9,7 @@ import com.example.slideshow.data.SettingsRepository
 import com.example.slideshow.model.MusicConfig
 import com.example.slideshow.model.PlayOrder
 import com.example.slideshow.model.TransitionMode
+import com.example.slideshow.model.TransitionSpeed
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -36,6 +37,7 @@ data class SlideshowUiState(
     val speedMs: Long = 3000L,
     val playOrder: PlayOrder = PlayOrder.SEQUENTIAL,
     val transition: TransitionMode = TransitionMode.CROSSFADE,
+    val transitionSpeed: TransitionSpeed = TransitionSpeed.FAST,
     val playing: Boolean = true,
     val music: MusicConfig = MusicConfig()
 ) {
@@ -163,6 +165,7 @@ class SlideshowViewModel(
                         speedMs = settings.speedMs,
                         playOrder = settings.playOrder,
                         transition = settings.transition,
+                        transitionSpeed = settings.transitionSpeed,
                         order = nextOrder,
                         position = posInNewOrder?.takeIf { it >= 0 } ?: state.position
                     )
