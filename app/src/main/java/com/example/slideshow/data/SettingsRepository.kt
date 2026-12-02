@@ -2,8 +2,10 @@ package com.example.slideshow.data
 
 import android.content.Context
 import android.net.Uri
+import androidx.datastore.core.handlers.ReplaceFileCorruptionHandler
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
@@ -18,13 +20,21 @@ import com.example.slideshow.model.StartButtonPosition
 import com.example.slideshow.model.ThemeMode
 import com.example.slideshow.model.TransitionMode
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
+import java.io.IOException
 
-private val Context.dataStore by preferencesDataStore(name = "settings")
+// SEC-15: битый settings.preferences_pb (сбой питания, восстановление бэкапа,
+// локальная подмена) не должен ронять приложение на старте. Пустые настройки
+// лучше вечного краша; сами данные пользователя (фото/музыка) лежат отдельно.
+private val Context.dataStore by preferencesDataStore(
+    name = "settings",
+    corruptionHandler = ReplaceFileCorruptionHandler { emptyPreferences() }
+)
 
 class SettingsRepository(private val context: Context) {
 
@@ -47,28 +57,32 @@ class SettingsRepository(private val context: Context) {
         val SLIDESHOW_TOTAL = intPreferencesKey("slideshow_total")
     }
 
-    val settings: Flow<Settings> = context.dataStore.data.map { prefs ->
-        Settings(
-            speedMs = (prefs[Keys.SPEED_MS] ?: 3000L).coerceIn(MIN_SPEED_MS, MAX_SPEED_MS),
-            playOrder = parsePlayOrder(prefs[Keys.PLAY_ORDER]),
-            theme = parseTheme(prefs[Keys.THEME]),
-            transition = parseTransition(prefs[Keys.TRANSITION]),
-            startButtonPosition = parseStartButtonPosition(prefs[Keys.START_BUTTON_POSITION])
-        )
-    }
+    val settings: Flow<Settings> = context.dataStore.data
+        .catch { e -> if (e is IOException) emit(emptyPreferences()) else throw e }
+        .map { prefs ->
+            Settings(
+                speedMs = (prefs[Keys.SPEED_MS] ?: 3000L).coerceIn(MIN_SPEED_MS, MAX_SPEED_MS),
+                playOrder = parsePlayOrder(prefs[Keys.PLAY_ORDER]),
+                theme = parseTheme(prefs[Keys.THEME]),
+                transition = parseTransition(prefs[Keys.TRANSITION]),
+                startButtonPosition = parseStartButtonPosition(prefs[Keys.START_BUTTON_POSITION])
+            )
+        }
 
     // ---- Фоновая музыка ----
 
-    val musicConfig: Flow<MusicConfig> = context.dataStore.data.map { prefs ->
-        MusicConfig(
-            kind = prefs[Keys.MUSIC_KIND]?.let { value ->
-                MusicSourceKind.entries.firstOrNull { it.name == value }
-            },
-            tracks = parseMusicTracks(prefs[Keys.MUSIC_TRACKS]),
-            enabled = prefs[Keys.MUSIC_ENABLED] ?: true,
-            shuffle = prefs[Keys.MUSIC_SHUFFLE] ?: false
-        )
-    }
+    val musicConfig: Flow<MusicConfig> = context.dataStore.data
+        .catch { e -> if (e is IOException) emit(emptyPreferences()) else throw e }
+        .map { prefs ->
+            MusicConfig(
+                kind = prefs[Keys.MUSIC_KIND]?.let { value ->
+                    MusicSourceKind.entries.firstOrNull { it.name == value }
+                },
+                tracks = parseMusicTracks(prefs[Keys.MUSIC_TRACKS]),
+                enabled = prefs[Keys.MUSIC_ENABLED] ?: true,
+                shuffle = prefs[Keys.MUSIC_SHUFFLE] ?: false
+            )
+        }
 
     suspend fun getMusicConfig(): MusicConfig = musicConfig.first()
 
@@ -180,7 +194,12 @@ class SettingsRepository(private val context: Context) {
     }
 
     suspend fun loadSlideshowState(): SlideshowSession? {
-        val data = context.dataStore.data.first()
+        // Битый/недоступный DataStore не должен ронять экран выбора: сессии нет.
+        val data = try {
+            context.dataStore.data.first()
+        } catch (e: Exception) {
+            return null
+        }
         val raw = data[Keys.SLIDESHOW_URIS] ?: return null
         val uris = runCatching {
             val arr = JSONArray(raw)
