@@ -12,6 +12,7 @@ import com.example.slideshow.model.TransitionMode
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
@@ -25,6 +26,7 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import java.util.concurrent.ConcurrentHashMap
 
 data class SlideshowUiState(
@@ -359,12 +361,17 @@ class SlideshowViewModel(
         val state = _uiState.value
         if (state.images.isEmpty()) return
         persistScope.launch {
-            settingsRepository.saveSlideshowState(
-                uris = state.images.map { it.toString() },
-                position = state.position,
-                currentUri = state.current?.toString(),
-                total = state.total
-            )
+            // onCleared вызывает persistSession() и сразу cancel(): без
+            // NonCancellable последняя запись позиции не успевала выполниться,
+            // и «Продолжить» откатывался к предыдущему кадру.
+            withContext(NonCancellable) {
+                settingsRepository.saveSlideshowState(
+                    uris = state.images.map { it.toString() },
+                    position = state.position,
+                    currentUri = state.current?.toString(),
+                    total = state.total
+                )
+            }
         }
     }
 
