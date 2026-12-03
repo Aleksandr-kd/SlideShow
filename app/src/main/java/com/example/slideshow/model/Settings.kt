@@ -21,12 +21,12 @@ enum class TransitionMode {
     FLIP
 }
 
-// Скорость анимации перехода. FAST — прежнее поведение (600 мс).
-// SLOW намеренно вдвое медленнее FAST, MEDIUM — между ними.
+// Скорость анимации перехода. Значения сдвинуты на ступень медленнее:
+// MEDIUM = прежний SLOW, FAST = прежний MEDIUM, SLOW — вдвое медленнее прежнего.
 enum class TransitionSpeed(val durationMs: Int) {
-    SLOW(1_200),
-    MEDIUM(900),
-    FAST(600)
+    SLOW(2_400),
+    MEDIUM(1_200),
+    FAST(900)
 }
 
 enum class StartButtonPosition {
