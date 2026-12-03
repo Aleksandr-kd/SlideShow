@@ -49,6 +49,9 @@ class MusicController(context: Context) {
     // Отложенный seek: плеер мог быть ещё не готов (configure/prepare идут
     // асинхронно), поэтому применяем позицию, когда медиа уже загружено.
     private var pendingSeek: MusicPosition? = null
+    // Активна ли сессия показа. После stop() повторные вызовы и эмиссии
+    // DataStore не должны пересоздавать плеер и затирать сохранённую позицию.
+    private var sessionActive = false
     private val musicRoot = File(context.applicationContext.filesDir, "music").canonicalFile
 
     init {
@@ -84,7 +87,13 @@ class MusicController(context: Context) {
         })
     }
 
+    /** Новый показ: разрешаем загрузку медиа и повторные configure. */
+    fun beginSession() {
+        sessionActive = true
+    }
+
     fun configure(newConfig: MusicConfig) {
+        if (!sessionActive) return
         val effective = enabledOverride?.let { newConfig.copy(enabled = it) } ?: newConfig
         // L-05: даже если DataStore подменён, ExoPlayer не должен открывать
         // произвольный file/content/http URI. Разрешены только копии внутри
@@ -139,7 +148,12 @@ class MusicController(context: Context) {
         // Фиксируем позицию ДО stop(): после clearMediaItems её уже не узнать.
         // Даже если вызывающий не сохранит её в DataStore, «Продолжить музыку»
         // внутри текущего процесса сработает.
-        savedPosition = capturePosition() ?: savedPosition
+        // Позицию фиксируем только один раз, в рамках активной сессии.
+        // Второй stop() (onDispose → onCleared) уже не должен её затирать.
+        if (sessionActive) {
+            savedPosition = capturePosition() ?: savedPosition
+            sessionActive = false
+        }
         desiredPlaying = false
         mediaReady = false
         // Сеанс показа закончился — настройка из диалога больше не должна

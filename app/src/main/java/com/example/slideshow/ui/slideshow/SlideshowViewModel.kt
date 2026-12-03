@@ -107,6 +107,11 @@ class SlideshowViewModel(
     val uiState: StateFlow<SlideshowUiState> = _uiState.asStateFlow()
 
     init {
+        // Новая сессия показа: MusicController снова принимает configure/play.
+        // Без этого после stop() предыдущего показа поздняя эмиссия DataStore
+        // пересоздавала плеер с нулевой позицией.
+        musicController.beginSession()
+
         // Актуальный список картинок: если картинки добавили/удалили, пока слайдшоу
         // открыто — подхватываем без пересоздания VM (фикс расимметрии кэша).
         imageRepository.observeUris()
