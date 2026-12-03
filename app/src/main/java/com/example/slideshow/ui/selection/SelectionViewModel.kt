@@ -28,6 +28,11 @@ enum class PhotoPickSource { GALLERY, USB }
 
 data class SelectionUiState(
     val images: List<Uri> = emptyList(),
+    // Раздельные счётчики плиток: галерея и флэшка не делят один общий total.
+    // Ноль означает «из этого источника ничего не выбрано» — плитка не
+    // показывает число.
+    val galleryCount: Int = 0,
+    val usbCount: Int = 0,
     // True, пока происходит обход выбранной папки/флешки. Список в это время
     // наполняется порциями, а UI показывает индикатор загрузки.
     val loading: Boolean = false,
@@ -70,7 +75,17 @@ class SelectionViewModel(
         // Подписка на изменения репозитория: любые добавления/удаления/чистки
         // обновляют экран автоматически.
         imageRepository.observeUris()
-            .onEach { uris -> _uiState.update { it.copy(images = uris.distinct()) } }
+            .onEach { uris ->
+                val distinct = uris.distinct()
+                val usb = distinct.count { imageRepository.isFolderImage(it) }
+                _uiState.update {
+                    it.copy(
+                        images = distinct,
+                        galleryCount = distinct.size - usb,
+                        usbCount = usb
+                    )
+                }
+            }
             .launchIn(viewModelScope)
 
         settingsRepository.settings
@@ -94,7 +109,12 @@ class SelectionViewModel(
                     val valid = withContext(Dispatchers.IO) { imageRepository.retainReadableUris() }
                     _uiState.update {
                         val images = if (it.images.isEmpty()) valid else it.images
-                        it.copy(images = images)
+                        val usb = images.count { uri -> imageRepository.isFolderImage(uri) }
+                        it.copy(
+                            images = images,
+                            galleryCount = images.size - usb,
+                            usbCount = usb
+                        )
                     }
                 } catch (e: Exception) {
                     // Даже если валидация упала, не оставляем вечный спиннер:

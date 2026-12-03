@@ -419,6 +419,12 @@ class ImageRepository(private val context: Context) {
 
     fun getUris(): List<Uri> = loadUris()
 
+    // Фото из папки (флэшки) хранятся как дети tree-URI, а фото из галереи —
+    // как одиночные content:// (Photo Picker) или внутренние file:// копии.
+    // Этого признака достаточно, чтобы разделить счётчики по плиткам без
+    // дополнительного хранения источника в prefs.
+    fun isFolderImage(uri: Uri): Boolean = isTreeChild(uri)
+
     // Removes URIs whose access grant is gone (e.g. expired Photo Picker grants
     // after a reinstall). Otherwise the list would keep dead "✕" tiles.
     suspend fun retainReadableUris(): List<Uri> = withContext(Dispatchers.IO) {

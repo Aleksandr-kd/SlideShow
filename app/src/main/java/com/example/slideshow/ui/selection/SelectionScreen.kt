@@ -260,7 +260,8 @@ fun SelectionScreen(
                                 PickerRow(
                                     photoPicker = photoPicker,
                                     usbPicker = usbPicker,
-                                    photoCount = uiState.images.size,
+                                    galleryCount = uiState.galleryCount,
+                                    usbCount = uiState.usbCount,
                                     galleryLoading = uiState.loadingSource == PhotoPickSource.GALLERY,
                                     usbLoading = uiState.loadingSource == PhotoPickSource.USB,
                                     photoFailed = uiState.addError,
@@ -629,7 +630,7 @@ private enum class PickerTileMode { Row, Column, IconOnly }
 private data class PickerTileSpec(
     val label: String,
     val hint: String,
-    // Общий счётчик для плитки: для фото — весь список, для музыки — треки.
+    // Счётчик конкретной плитки: фото галереи, фото флэшки или число треков.
     val count: Int?
 )
 
@@ -643,7 +644,8 @@ private const val LOADING_BORDER_SWEEP = 0.3f
 private fun PickerRow(
     photoPicker: androidx.activity.result.ActivityResultLauncher<PickVisualMediaRequest>,
     usbPicker: androidx.activity.result.ActivityResultLauncher<android.net.Uri?>,
-    photoCount: Int,
+    galleryCount: Int,
+    usbCount: Int,
     galleryLoading: Boolean,
     usbLoading: Boolean,
     photoFailed: Boolean,
@@ -659,9 +661,11 @@ private fun PickerRow(
     val usbHint = stringResource(R.string.selection_usb_hint)
     val musicLabel = stringResource(R.string.selection_music)
     val musicHint = musicTileHint(musicConfig, musicBusy)
-    // Число в плитке — тот же total, что в бейдже «Снять» (selected/total).
+    // Число под иконкой — количество файлов именно этого источника.
+    // Ноль означает «ничего не выбрано»: подпись/иконка остаются без числа.
     // Пока музыка читается, старый плейлист не показываем как новый результат.
-    val photoTileCount = photoCount.takeIf { it > 0 }
+    val galleryTileCount = galleryCount.takeIf { it > 0 }
+    val usbTileCount = usbCount.takeIf { it > 0 }
     val musicTileCount = musicConfig.tracks.size
         .takeIf { it > 0 && !musicBusy }
 
@@ -726,11 +730,11 @@ private fun PickerRow(
         }
 
         // Текст показываем на всех трёх плитках только если он гарантированно
-        // помещается. Если подписи не влезают, оставляем счётчик выбранного
-        // источника, а при его отсутствии — иконку.
+        // помещается. Если подписи не влезают, иконки остаются, а число
+        // выбранных файлов показывается под иконкой (IconOnly).
         val tiles = listOf(
-            PickerTileSpec(galleryLabel, galleryHint, photoTileCount),
-            PickerTileSpec(usbLabel, usbHint, photoTileCount),
+            PickerTileSpec(galleryLabel, galleryHint, galleryTileCount),
+            PickerTileSpec(usbLabel, usbHint, usbTileCount),
             PickerTileSpec(musicLabel, musicHint, musicTileCount)
         )
         val mode = when {
@@ -772,7 +776,7 @@ private fun PickerRow(
                         },
                         label = galleryLabel,
                         hint = galleryHint,
-                        count = photoTileCount,
+                        count = galleryTileCount,
                         mode = mode,
                         wideStyle = wideRow
                     )
@@ -804,7 +808,7 @@ private fun PickerRow(
                         },
                         label = usbLabel,
                         hint = usbHint,
-                        count = photoTileCount,
+                        count = usbTileCount,
                         mode = mode,
                         wideStyle = wideRow
                     )
@@ -1216,22 +1220,26 @@ private fun PickerButtonContent(
     wideStyle: Boolean
 ) {
     when (mode) {
-        // Самый узкий вариант: подписи не помещаются. Если уже есть выбранные
-        // файлы — оставляем только их число, иначе иконку.
-        PickerTileMode.IconOnly -> Box(
+        // Самый узкий вариант: подписи не помещаются, но иконка остаётся —
+        // число выбранных файлов показываем под ней, чтобы было понятно,
+        // какая это плитка.
+        PickerTileMode.IconOnly -> Column(
             modifier = Modifier.fillMaxSize(),
-            contentAlignment = Alignment.Center
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center
         ) {
+            icon(30.dp)
             if (count != null) {
+                Spacer(Modifier.height(4.dp))
                 Text(
                     text = count.toString(),
-                    style = MaterialTheme.typography.headlineMedium,
+                    style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.primary,
-                    maxLines = 1
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Clip
                 )
-            } else {
-                icon(38.dp)
             }
         }
         // Широкая плитка: та же композиция, что и в ландшафте, но с
@@ -1258,7 +1266,7 @@ private fun PickerButtonContent(
         }
         // Телефон/узкий экран: вертикальная композиция, текст показываем,
         // только если он целиком помещается (проверено измерением выше).
-        // Вместо подсказки показываем счётчик — тот же total, что у «Снять».
+        // Число — под иконкой/подписью, иконка всегда остаётся.
         PickerTileMode.Column -> Column(horizontalAlignment = Alignment.CenterHorizontally) {
             icon(30.dp)
             Spacer(Modifier.height(8.dp))
