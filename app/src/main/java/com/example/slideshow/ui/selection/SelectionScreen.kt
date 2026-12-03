@@ -1220,19 +1220,17 @@ private fun PickerButtonContent(
     wideStyle: Boolean
 ) {
     when (mode) {
-        // Самый узкий вариант: подписи не помещаются, но иконка остаётся —
-        // число выбранных файлов показываем под ней, чтобы было понятно,
-        // какая это плитка.
-        PickerTileMode.IconOnly -> Column(
-            modifier = Modifier.fillMaxSize(),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center
-        ) {
-            icon(30.dp)
+        // Самый узкий вариант: подписи не помещаются. Иконка зафиксирована
+        // по центру плитки, число лежит отдельным слоем внизу и поэтому не
+        // сдвигает её при появлении/изменении.
+        PickerTileMode.IconOnly -> Box(Modifier.fillMaxSize()) {
+            Box(Modifier.align(Alignment.Center)) { icon(30.dp) }
             if (count != null) {
-                Spacer(Modifier.height(4.dp))
                 Text(
                     text = count.toString(),
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .padding(bottom = 4.dp),
                     style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.primary,
@@ -1264,32 +1262,40 @@ private fun PickerButtonContent(
                 )
             }
         }
-        // Телефон/узкий экран: вертикальная композиция, текст показываем,
-        // только если он целиком помещается (проверено измерением выше).
-        // Число — под иконкой/подписью, иконка всегда остаётся.
-        PickerTileMode.Column -> Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            icon(30.dp)
-            Spacer(Modifier.height(8.dp))
+        // Телефон/узкий экран: иконка всегда по центру плитки, подпись сверху,
+        // счётчик (или подсказка, если файлов нет) внизу. Так появление числа
+        // не сдвигает иконку вверх.
+        PickerTileMode.Column -> Box(Modifier.fillMaxSize()) {
             Text(
                 label,
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .padding(top = 2.dp),
                 style = MaterialTheme.typography.titleLarge,
                 maxLines = 2,
                 textAlign = TextAlign.Center,
                 overflow = TextOverflow.Clip
             )
-            Spacer(Modifier.height(2.dp))
+            Box(Modifier.align(Alignment.Center)) { icon(30.dp) }
             if (count != null) {
                 Text(
                     text = count.toString(),
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .padding(bottom = 4.dp),
                     style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.primary,
                     maxLines = 1,
-                    textAlign = TextAlign.Center
+                    softWrap = false,
+                    overflow = TextOverflow.Clip
                 )
             } else {
                 Text(
                     hint,
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .padding(bottom = 2.dp),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center,
