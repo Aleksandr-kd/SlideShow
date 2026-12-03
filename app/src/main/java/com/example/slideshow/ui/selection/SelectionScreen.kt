@@ -260,6 +260,7 @@ fun SelectionScreen(
                                 PickerRow(
                                     photoPicker = photoPicker,
                                     usbPicker = usbPicker,
+                                    photoCount = uiState.images.size,
                                     galleryLoading = uiState.loadingSource == PhotoPickSource.GALLERY,
                                     usbLoading = uiState.loadingSource == PhotoPickSource.USB,
                                     photoFailed = uiState.addError,
@@ -625,6 +626,13 @@ private fun LoadingIndicator(count: Int) {
 
 private enum class PickerTileMode { Row, Column, IconOnly }
 
+private data class PickerTileSpec(
+    val label: String,
+    val hint: String,
+    // Общий счётчик для плитки: для фото — весь список, для музыки — треки.
+    val count: Int?
+)
+
 // Пропорция «широкой» плитки как в ландшафте: ширина / высота. В портрете
 // плитки сохраняют ту же форму, просто уменьшаются вместе с экраном.
 private const val PICKER_TILE_ASPECT = 1.5f
@@ -635,6 +643,7 @@ private const val LOADING_BORDER_SWEEP = 0.3f
 private fun PickerRow(
     photoPicker: androidx.activity.result.ActivityResultLauncher<PickVisualMediaRequest>,
     usbPicker: androidx.activity.result.ActivityResultLauncher<android.net.Uri?>,
+    photoCount: Int,
     galleryLoading: Boolean,
     usbLoading: Boolean,
     photoFailed: Boolean,
@@ -650,6 +659,11 @@ private fun PickerRow(
     val usbHint = stringResource(R.string.selection_usb_hint)
     val musicLabel = stringResource(R.string.selection_music)
     val musicHint = musicTileHint(musicConfig, musicBusy)
+    // Число в плитке — тот же total, что в бейдже «Снять» (selected/total).
+    // Пока музыка читается, старый плейлист не показываем как новый результат.
+    val photoTileCount = photoCount.takeIf { it > 0 }
+    val musicTileCount = musicConfig.tracks.size
+        .takeIf { it > 0 && !musicBusy }
 
     val textMeasurer = rememberTextMeasurer()
     val density = LocalDensity.current
@@ -671,6 +685,7 @@ private fun PickerRow(
         val rowTextWidth =
             (tileWidth - contentPadding * 2 - rowIconSize - rowGap).coerceAtLeast(0.dp)
         val columnTextWidth = (tileWidth - contentPadding * 2).coerceAtLeast(0.dp)
+        val columnCountStyle = typography.titleLarge.copy(fontWeight = FontWeight.Bold)
 
         fun measure(text: String, style: TextStyle, maxLines: Int, width: Dp) =
             textMeasurer.measure(
@@ -692,30 +707,35 @@ private fun PickerRow(
             return contentHeight <= with(density) { (rowHeight - contentPadding * 2).roundToPx() }
         }
 
-        fun fitsColumn(label: String, hint: String): Boolean {
+        fun fitsColumn(tile: PickerTileSpec): Boolean {
             if (columnTextWidth <= 0.dp) return false
-            val labelLayout = measure(label, typography.titleLarge, 2, columnTextWidth)
-            val hintLayout = measure(hint, typography.bodySmall, 3, columnTextWidth)
-            if (labelLayout.hasVisualOverflow || hintLayout.hasVisualOverflow) return false
+            val labelLayout = measure(tile.label, typography.titleLarge, 2, columnTextWidth)
+            // В колонке вместо подсказки показываем счётчик, если он есть.
+            val bodyLayout = if (tile.count != null) {
+                measure(tile.count.toString(), columnCountStyle, 1, columnTextWidth)
+            } else {
+                measure(tile.hint, typography.bodySmall, 3, columnTextWidth)
+            }
+            if (labelLayout.hasVisualOverflow || bodyLayout.hasVisualOverflow) return false
             val contentHeight = with(density) { 30.dp.roundToPx() } +
                 with(density) { 8.dp.roundToPx() } +
                 labelLayout.size.height +
                 with(density) { 2.dp.roundToPx() } +
-                hintLayout.size.height
+                bodyLayout.size.height
             return contentHeight <= with(density) { (columnHeight - contentPadding * 2).roundToPx() }
         }
 
         // Текст показываем на всех трёх плитках только если он гарантированно
-        // помещается. Иначе убираем текст полностью — лучше одни иконки,
-        // чем обрезанные подписи.
+        // помещается. Если подписи не влезают, оставляем счётчик выбранного
+        // источника, а при его отсутствии — иконку.
         val tiles = listOf(
-            galleryLabel to galleryHint,
-            usbLabel to usbHint,
-            musicLabel to musicHint
+            PickerTileSpec(galleryLabel, galleryHint, photoTileCount),
+            PickerTileSpec(usbLabel, usbHint, photoTileCount),
+            PickerTileSpec(musicLabel, musicHint, musicTileCount)
         )
         val mode = when {
-            tiles.all { fitsRow(it.first, it.second) } -> PickerTileMode.Row
-            tiles.all { fitsColumn(it.first, it.second) } -> PickerTileMode.Column
+            tiles.all { fitsRow(it.label, it.hint) } -> PickerTileMode.Row
+            tiles.all { fitsColumn(it) } -> PickerTileMode.Column
             else -> PickerTileMode.IconOnly
         }
         val tileHeight = if (mode == PickerTileMode.Column) columnHeight else rowHeight
@@ -752,6 +772,7 @@ private fun PickerRow(
                         },
                         label = galleryLabel,
                         hint = galleryHint,
+                        count = photoTileCount,
                         mode = mode,
                         wideStyle = wideRow
                     )
@@ -783,6 +804,7 @@ private fun PickerRow(
                         },
                         label = usbLabel,
                         hint = usbHint,
+                        count = photoTileCount,
                         mode = mode,
                         wideStyle = wideRow
                     )
@@ -809,6 +831,7 @@ private fun PickerRow(
                     MusicPickerContent(
                         label = musicLabel,
                         hint = musicHint,
+                        count = musicTileCount,
                         mode = mode,
                         wideStyle = wideRow
                     )
@@ -993,6 +1016,7 @@ private fun musicTileHint(config: MusicConfig, busy: Boolean): String = when {
 private fun MusicPickerContent(
     label: String,
     hint: String,
+    count: Int?,
     mode: PickerTileMode,
     wideStyle: Boolean
 ) {
@@ -1006,6 +1030,7 @@ private fun MusicPickerContent(
         },
         label = label,
         hint = hint,
+        count = count,
         mode = mode,
         wideStyle = wideStyle
     )
@@ -1186,16 +1211,28 @@ private fun PickerButtonContent(
     icon: @Composable (Dp) -> Unit,
     label: String,
     hint: String,
+    count: Int?,
     mode: PickerTileMode,
     wideStyle: Boolean
 ) {
     when (mode) {
-        // Самый узкий вариант: подписи не помещаются, оставляем только иконки.
+        // Самый узкий вариант: подписи не помещаются. Если уже есть выбранные
+        // файлы — оставляем только их число, иначе иконку.
         PickerTileMode.IconOnly -> Box(
             modifier = Modifier.fillMaxSize(),
             contentAlignment = Alignment.Center
         ) {
-            icon(38.dp)
+            if (count != null) {
+                Text(
+                    text = count.toString(),
+                    style = MaterialTheme.typography.headlineMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.primary,
+                    maxLines = 1
+                )
+            } else {
+                icon(38.dp)
+            }
         }
         // Широкая плитка: та же композиция, что и в ландшафте, но с
         // уменьшенными иконкой и типографикой на средних экранах.
@@ -1221,6 +1258,7 @@ private fun PickerButtonContent(
         }
         // Телефон/узкий экран: вертикальная композиция, текст показываем,
         // только если он целиком помещается (проверено измерением выше).
+        // Вместо подсказки показываем счётчик — тот же total, что у «Снять».
         PickerTileMode.Column -> Column(horizontalAlignment = Alignment.CenterHorizontally) {
             icon(30.dp)
             Spacer(Modifier.height(8.dp))
@@ -1232,14 +1270,25 @@ private fun PickerButtonContent(
                 overflow = TextOverflow.Clip
             )
             Spacer(Modifier.height(2.dp))
-            Text(
-                hint,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                textAlign = TextAlign.Center,
-                maxLines = 3,
-                overflow = TextOverflow.Clip
-            )
+            if (count != null) {
+                Text(
+                    text = count.toString(),
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.primary,
+                    maxLines = 1,
+                    textAlign = TextAlign.Center
+                )
+            } else {
+                Text(
+                    hint,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                    maxLines = 3,
+                    overflow = TextOverflow.Clip
+                )
+            }
         }
     }
 }
