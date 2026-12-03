@@ -3,6 +3,11 @@ package com.example.slideshow.ui.selection
 import android.net.Uri
 import android.app.Activity
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -68,6 +73,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathMeasure
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
@@ -101,6 +112,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Constraints
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
+import kotlinx.coroutines.delay
 import kotlin.math.roundToInt
 
 @OptIn(
@@ -132,7 +144,7 @@ fun SelectionScreen(
     val photoPicker = rememberLauncherForActivityResult(
         ActivityResultContracts.PickMultipleVisualMedia()
     ) { uris ->
-        viewModel.addImages(uris)
+        viewModel.addImages(uris, PhotoPickSource.GALLERY)
     }
 
     val usbPicker = rememberLauncherForActivityResult(
@@ -141,7 +153,7 @@ fun SelectionScreen(
         if (treeUri != null) {
             // Persistable-грант и фильтрацию картинок берёт на себя ImageRepository
             // (addSource → makePersistent), здесь дублировать не нужно.
-            viewModel.addImages(listOf(treeUri))
+            viewModel.addImages(listOf(treeUri), PhotoPickSource.USB)
         }
     }
 
@@ -248,8 +260,12 @@ fun SelectionScreen(
                                 PickerRow(
                                     photoPicker = photoPicker,
                                     usbPicker = usbPicker,
+                                    galleryLoading = uiState.loadingSource == PhotoPickSource.GALLERY,
+                                    usbLoading = uiState.loadingSource == PhotoPickSource.USB,
+                                    photoFailed = uiState.addError,
                                     musicConfig = uiState.music,
                                     musicBusy = uiState.musicBusy,
+                                    musicFailed = uiState.musicError != null,
                                     onPickMusic = { showMusicSheet = true },
                                     onClearMusic = { viewModel.clearMusic() }
                                 )
@@ -612,13 +628,19 @@ private enum class PickerTileMode { Row, Column, IconOnly }
 // Пропорция «широкой» плитки как в ландшафте: ширина / высота. В портрете
 // плитки сохраняют ту же форму, просто уменьшаются вместе с экраном.
 private const val PICKER_TILE_ASPECT = 1.5f
+// Длина бегущего сегмента контура: 30% периметра.
+private const val LOADING_BORDER_SWEEP = 0.3f
 
 @Composable
 private fun PickerRow(
     photoPicker: androidx.activity.result.ActivityResultLauncher<PickVisualMediaRequest>,
     usbPicker: androidx.activity.result.ActivityResultLauncher<android.net.Uri?>,
+    galleryLoading: Boolean,
+    usbLoading: Boolean,
+    photoFailed: Boolean,
     musicConfig: MusicConfig,
     musicBusy: Boolean,
+    musicFailed: Boolean,
     onPickMusic: () -> Unit,
     onClearMusic: () -> Unit
 ) {
@@ -705,52 +727,70 @@ private fun PickerRow(
                 .height(tileHeight),
             horizontalArrangement = Arrangement.spacedBy(spacing)
         ) {
-            OutlinedButton(
-                onClick = {
-                    photoPicker.launch(
-                        PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
-                    )
-                },
-                contentPadding = buttonPadding,
+            Box(
                 modifier = Modifier
                     .weight(1f)
-                    .fillMaxHeight(),
-                shape = RoundedCornerShape(24.dp)
+                    .fillMaxHeight()
             ) {
-                PickerButtonContent(
-                    icon = { size ->
-                        Icon(
-                            Icons.Filled.PhotoLibrary,
-                            contentDescription = if (mode == PickerTileMode.IconOnly) galleryLabel else null,
-                            modifier = Modifier.size(size)
+                OutlinedButton(
+                    onClick = {
+                        photoPicker.launch(
+                            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
                         )
                     },
-                    label = galleryLabel,
-                    hint = galleryHint,
-                    mode = mode,
-                    wideStyle = wideRow
+                    contentPadding = buttonPadding,
+                    modifier = Modifier.fillMaxSize(),
+                    shape = RoundedCornerShape(24.dp)
+                ) {
+                    PickerButtonContent(
+                        icon = { size ->
+                            Icon(
+                                Icons.Filled.PhotoLibrary,
+                                contentDescription = if (mode == PickerTileMode.IconOnly) galleryLabel else null,
+                                modifier = Modifier.size(size)
+                            )
+                        },
+                        label = galleryLabel,
+                        hint = galleryHint,
+                        mode = mode,
+                        wideStyle = wideRow
+                    )
+                }
+                SourceLoadingBorder(
+                    loading = galleryLoading,
+                    failed = photoFailed,
+                    modifier = Modifier.fillMaxSize()
                 )
             }
-            OutlinedButton(
-                onClick = { usbPicker.launch(null) },
-                contentPadding = buttonPadding,
+            Box(
                 modifier = Modifier
                     .weight(1f)
-                    .fillMaxHeight(),
-                shape = RoundedCornerShape(24.dp)
+                    .fillMaxHeight()
             ) {
-                PickerButtonContent(
-                    icon = { size ->
-                        Icon(
-                            Icons.Filled.Usb,
-                            contentDescription = if (mode == PickerTileMode.IconOnly) usbLabel else null,
-                            modifier = Modifier.size(size)
-                        )
-                    },
-                    label = usbLabel,
-                    hint = usbHint,
-                    mode = mode,
-                    wideStyle = wideRow
+                OutlinedButton(
+                    onClick = { usbPicker.launch(null) },
+                    contentPadding = buttonPadding,
+                    modifier = Modifier.fillMaxSize(),
+                    shape = RoundedCornerShape(24.dp)
+                ) {
+                    PickerButtonContent(
+                        icon = { size ->
+                            Icon(
+                                Icons.Filled.Usb,
+                                contentDescription = if (mode == PickerTileMode.IconOnly) usbLabel else null,
+                                modifier = Modifier.size(size)
+                            )
+                        },
+                        label = usbLabel,
+                        hint = usbHint,
+                        mode = mode,
+                        wideStyle = wideRow
+                    )
+                }
+                SourceLoadingBorder(
+                    loading = usbLoading,
+                    failed = photoFailed,
+                    modifier = Modifier.fillMaxSize()
                 )
             }
             // Третья плитка. Крестик поверх кнопки убирает трек, не открывая SAF.
@@ -773,6 +813,11 @@ private fun PickerRow(
                         wideStyle = wideRow
                     )
                 }
+                SourceLoadingBorder(
+                    loading = musicBusy,
+                    failed = musicFailed,
+                    modifier = Modifier.fillMaxSize()
+                )
                 if (musicConfig.hasMusic && !musicBusy) {
                     IconButton(
                         onClick = onClearMusic,
@@ -790,6 +835,112 @@ private fun PickerRow(
                 }
             }
         }
+    }
+}
+
+/**
+ * Контур загрузки вокруг плитки.
+ *
+ * Пока источник читается, по периметру бежит фиолетовый сегмент. Когда чтение
+ * успешно закончилось, сегмент добегает до старта и разворачивается в полную
+ * рамку — визуально «замыкается». При ошибке рамка просто исчезает, чтобы
+ * закрытый контур не означал успех там, где файлы прочитать не удалось.
+ */
+@Composable
+private fun SourceLoadingBorder(
+    loading: Boolean,
+    failed: Boolean,
+    modifier: Modifier = Modifier,
+    color: Color = MaterialTheme.colorScheme.primary,
+    strokeWidth: Dp = 3.dp,
+    cornerRadius: Dp = 24.dp
+) {
+    val head = remember { Animatable(0f) }
+    val sweep = remember { Animatable(LOADING_BORDER_SWEEP) }
+    val alpha = remember { Animatable(0f) }
+    var visible by remember { mutableStateOf(false) }
+
+    LaunchedEffect(loading, failed) {
+        if (loading) {
+            visible = true
+            alpha.snapTo(1f)
+            sweep.snapTo(LOADING_BORDER_SWEEP)
+            head.snapTo(0f)
+            while (true) {
+                head.animateTo(1f, tween(1200, easing = LinearEasing))
+                head.snapTo(0f)
+            }
+        } else if (visible) {
+            if (failed) {
+                alpha.snapTo(0f)
+                visible = false
+            } else {
+                // Догоняем голову до точки старта и раскрываем хвост на весь
+                // периметр. Полная рамка держится короткую паузу, затем тает.
+                head.animateTo(1f, tween(200, easing = FastOutSlowInEasing))
+                head.snapTo(0f)
+                sweep.animateTo(1f, tween(420, easing = FastOutSlowInEasing))
+                delay(500)
+                alpha.animateTo(0f, tween(260, easing = LinearEasing))
+                visible = false
+            }
+        }
+    }
+
+    if (!visible) return
+
+    Canvas(modifier) {
+        val stroke = strokeWidth.toPx()
+        val inset = stroke / 2f
+        if (size.width <= stroke || size.height <= stroke) return@Canvas
+
+        val radius = cornerRadius.toPx().coerceAtMost(size.minDimension / 2f)
+        val outline = Path().apply {
+            addRoundRect(
+                RoundRect(
+                    rect = Rect(inset, inset, size.width - inset, size.height - inset),
+                    radiusX = radius,
+                    radiusY = radius
+                )
+            )
+        }
+        val measure = PathMeasure().apply { setPath(outline, false) }
+        val length = measure.length
+        if (length <= 0f) return@Canvas
+
+        // Слабый трек по всему периметру: видно, куда бежит сегмент.
+        drawPath(
+            path = outline,
+            color = color.copy(alpha = 0.14f * alpha.value),
+            style = Stroke(width = stroke, cap = StrokeCap.Round)
+        )
+
+        val strokeStyle = Stroke(width = stroke, cap = StrokeCap.Round)
+        if (sweep.value >= 0.999f) {
+            drawPath(
+                path = outline,
+                color = color.copy(alpha = alpha.value),
+                style = strokeStyle
+            )
+            return@Canvas
+        }
+
+        val start = ((head.value % 1f + 1f) % 1f) * length
+        val end = start + sweep.value.coerceIn(0f, 1f) * length
+        val segment = Path()
+        if (end <= length) {
+            measure.getSegment(start, end, segment, true)
+        } else {
+            measure.getSegment(start, length, segment, true)
+            val tail = Path()
+            measure.getSegment(0f, end - length, tail, true)
+            segment.addPath(tail)
+        }
+        drawPath(
+            path = segment,
+            color = color.copy(alpha = alpha.value),
+            style = strokeStyle
+        )
     }
 }
 

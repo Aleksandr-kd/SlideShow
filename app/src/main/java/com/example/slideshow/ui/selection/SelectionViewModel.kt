@@ -24,11 +24,16 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
+enum class PhotoPickSource { GALLERY, USB }
+
 data class SelectionUiState(
     val images: List<Uri> = emptyList(),
     // True, пока происходит обход выбранной папки/флешки. Список в это время
     // наполняется порциями, а UI показывает индикатор загрузки.
     val loading: Boolean = false,
+    // Какая именно плитка запустила чтение фото. Нужна, чтобы анимировать
+    // контур только у выбранного источника, а не у всех трёх плиток сразу.
+    val loadingSource: PhotoPickSource? = null,
     // True, если есть сохранённая сессия слайд-шоу с ТЕМ ЖЕ набором фото —
     // при запуске показать диалог «Продолжить с того места / Начать заново».
     val canResume: Boolean = false,
@@ -120,13 +125,15 @@ class SelectionViewModel(
         }
     }
 
-    fun addImages(uris: List<Uri>) {
+    fun addImages(uris: List<Uri>, source: PhotoPickSource) {
         // Обход дерева (флешка) может быть долгим — выполняем в фоне, чтобы не
         // блокировать UI. Пока идёт обход, выставляем loading: репозиторий
         // стримит список порциями, и экран наполняется постепенно.
         viewModelScope.launch {
             mutationMutex.withLock {
-                _uiState.update { it.copy(loading = true, addError = false) }
+                _uiState.update {
+                    it.copy(loading = true, loadingSource = source, addError = false)
+                }
                 try {
                     withContext(Dispatchers.IO) {
                         uris.forEach { imageRepository.addSource(it) }
@@ -137,7 +144,7 @@ class SelectionViewModel(
                     Log.w("Selection", "Не удалось добавить изображения", e)
                     _uiState.update { it.copy(addError = true) }
                 } finally {
-                    _uiState.update { it.copy(loading = false) }
+                    _uiState.update { it.copy(loading = false, loadingSource = null) }
                 }
             }
         }
