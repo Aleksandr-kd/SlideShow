@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
@@ -639,6 +640,11 @@ private data class PickerTileSpec(
 private const val PICKER_TILE_ASPECT = 1.5f
 // Длина бегущего сегмента контура: 30% периметра.
 private const val LOADING_BORDER_SWEEP = 0.3f
+// Число ставим на фиксированном расстоянии от центра плитки, а не от её
+// нижней границы: тогда иконка остаётся строго по центру, а зазор между
+// ней и числом одинаков на любом размере плитки.
+private val PICKER_COUNT_OFFSET_COMPACT = 33.dp
+private val PICKER_COUNT_OFFSET = 36.dp
 
 @Composable
 private fun PickerRow(
@@ -1229,9 +1235,9 @@ private fun PickerButtonContent(
                 Text(
                     text = count.toString(),
                     modifier = Modifier
-                        .align(Alignment.BottomCenter)
-                        .padding(bottom = 4.dp),
-                    style = MaterialTheme.typography.titleLarge,
+                        .align(Alignment.Center)
+                        .offset(y = PICKER_COUNT_OFFSET_COMPACT),
+                    style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.primary,
                     maxLines = 1,
@@ -1281,8 +1287,8 @@ private fun PickerButtonContent(
                 Text(
                     text = count.toString(),
                     modifier = Modifier
-                        .align(Alignment.BottomCenter)
-                        .padding(bottom = 4.dp),
+                        .align(Alignment.Center)
+                        .offset(y = PICKER_COUNT_OFFSET),
                     style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.primary,
