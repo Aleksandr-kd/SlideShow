@@ -696,6 +696,7 @@ private fun PickerRow(
             (tileWidth - contentPadding * 2 - rowIconSize - rowGap).coerceAtLeast(0.dp)
         val columnTextWidth = (tileWidth - contentPadding * 2).coerceAtLeast(0.dp)
         val columnCountStyle = typography.titleLarge.copy(fontWeight = FontWeight.Bold)
+        val rowCountStyle = typography.titleMedium.copy(fontWeight = FontWeight.Bold)
 
         fun measure(text: String, style: TextStyle, maxLines: Int, width: Dp) =
             textMeasurer.measure(
@@ -706,16 +707,35 @@ private fun PickerRow(
                 constraints = Constraints(maxWidth = with(density) { width.roundToPx() })
             )
 
-        fun fitsRow(label: String, hint: String): Boolean {
+        // Высота содержимого строки при заданном наборе элементов: подпись
+        // обязательна, подсказка и число — по флагу/наличию.
+        fun rowContentFits(tile: PickerTileSpec, showHint: Boolean): Boolean {
             if (rowTextWidth <= 0.dp) return false
-            val labelLayout = measure(label, rowLabelStyle, 1, rowTextWidth)
-            val hintLayout = measure(hint, typography.bodySmall, 2, rowTextWidth)
-            if (labelLayout.hasVisualOverflow || hintLayout.hasVisualOverflow) return false
-            val textHeight = labelLayout.size.height + hintLayout.size.height +
-                with(density) { 2.dp.roundToPx() }
+            val labelLayout = measure(tile.label, rowLabelStyle, 1, rowTextWidth)
+            if (labelLayout.hasVisualOverflow) return false
+            var parts = 1
+            var textHeight = labelLayout.size.height
+            if (showHint) {
+                val hintLayout = measure(tile.hint, typography.bodySmall, 2, rowTextWidth)
+                if (hintLayout.hasVisualOverflow) return false
+                textHeight += hintLayout.size.height
+                parts++
+            }
+            if (tile.count != null) {
+                val countLayout = measure(tile.count.toString(), rowCountStyle, 1, rowTextWidth)
+                if (countLayout.hasVisualOverflow) return false
+                textHeight += countLayout.size.height
+                parts++
+            }
+            textHeight += with(density) { (2.dp * (parts - 1)).roundToPx() }
             val contentHeight = maxOf(with(density) { rowIconSize.roundToPx() }, textHeight)
             return contentHeight <= with(density) { (rowHeight - contentPadding * 2).roundToPx() }
         }
+
+        // В горизонтальном режиме подсказку («Выбрать фото» и т.п.) оставляем,
+        // только если подпись + подсказка + число целиком помещаются. Иначе
+        // убираем подсказку, но сохраняем подпись и число.
+        fun rowHintFits(tile: PickerTileSpec): Boolean = rowContentFits(tile, showHint = true)
 
         fun fitsColumn(tile: PickerTileSpec): Boolean {
             if (columnTextWidth <= 0.dp) return false
@@ -735,16 +755,19 @@ private fun PickerRow(
             return contentHeight <= with(density) { (columnHeight - contentPadding * 2).roundToPx() }
         }
 
-        // Текст показываем на всех трёх плитках только если он гарантированно
-        // помещается. Если подписи не влезают, иконки остаются, а число
-        // выбранных файлов показывается под иконкой (IconOnly).
+        // Если подписи не влезают, иконки остаются, а число выбранных файлов
+        // показывается под иконкой (IconOnly). В горизонтальной раскладке число
+        // добавляется к подписи, а подсказка убирается при нехватке места.
         val tiles = listOf(
             PickerTileSpec(galleryLabel, galleryHint, galleryTileCount),
             PickerTileSpec(usbLabel, usbHint, usbTileCount),
             PickerTileSpec(musicLabel, musicHint, musicTileCount)
         )
+        // Строка выбирается, если подпись и число влезают всегда (подсказку
+        // можно убрать); затем по каждой плитке решаем, оставить ли подсказку.
+        val rowHintsVisible = tiles.map { rowHintFits(it) }
         val mode = when {
-            tiles.all { fitsRow(it.label, it.hint) } -> PickerTileMode.Row
+            tiles.all { rowContentFits(it, showHint = false) } -> PickerTileMode.Row
             tiles.all { fitsColumn(it) } -> PickerTileMode.Column
             else -> PickerTileMode.IconOnly
         }
@@ -783,6 +806,7 @@ private fun PickerRow(
                         label = galleryLabel,
                         hint = galleryHint,
                         count = galleryTileCount,
+                        showRowHint = rowHintsVisible.getOrElse(0) { true },
                         mode = mode,
                         wideStyle = wideRow
                     )
@@ -815,6 +839,7 @@ private fun PickerRow(
                         label = usbLabel,
                         hint = usbHint,
                         count = usbTileCount,
+                        showRowHint = rowHintsVisible.getOrElse(1) { true },
                         mode = mode,
                         wideStyle = wideRow
                     )
@@ -842,6 +867,7 @@ private fun PickerRow(
                         label = musicLabel,
                         hint = musicHint,
                         count = musicTileCount,
+                        showRowHint = rowHintsVisible.getOrElse(2) { true },
                         mode = mode,
                         wideStyle = wideRow
                     )
@@ -1027,6 +1053,7 @@ private fun MusicPickerContent(
     label: String,
     hint: String,
     count: Int?,
+    showRowHint: Boolean,
     mode: PickerTileMode,
     wideStyle: Boolean
 ) {
@@ -1041,6 +1068,7 @@ private fun MusicPickerContent(
         label = label,
         hint = hint,
         count = count,
+        showRowHint = showRowHint,
         mode = mode,
         wideStyle = wideStyle
     )
@@ -1222,6 +1250,7 @@ private fun PickerButtonContent(
     label: String,
     hint: String,
     count: Int?,
+    showRowHint: Boolean,
     mode: PickerTileMode,
     wideStyle: Boolean
 ) {
@@ -1246,8 +1275,8 @@ private fun PickerButtonContent(
                 )
             }
         }
-        // Широкая плитка: та же композиция, что и в ландшафте, но с
-        // уменьшенными иконкой и типографикой на средних экранах.
+        // Широкая плитка: иконка слева, подпись/подсказка справа. Число всегда
+        // видно; подсказка остаётся, только если весь текст влезает.
         PickerTileMode.Row -> Row(verticalAlignment = Alignment.CenterVertically) {
             icon(if (wideStyle) 38.dp else 30.dp)
             Spacer(Modifier.width(if (wideStyle) 12.dp else 8.dp))
@@ -1259,13 +1288,26 @@ private fun PickerButtonContent(
                     maxLines = 1,
                     overflow = TextOverflow.Clip
                 )
-                Text(
-                    hint,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 2,
-                    overflow = TextOverflow.Clip
-                )
+                if (showRowHint || count == null) {
+                    Text(
+                        hint,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 2,
+                        overflow = TextOverflow.Clip
+                    )
+                }
+                if (count != null) {
+                    Text(
+                        text = count.toString(),
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.primary,
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Clip
+                    )
+                }
             }
         }
         // Телефон/узкий экран: иконка всегда по центру плитки, подпись сверху,
