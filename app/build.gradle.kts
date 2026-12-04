@@ -43,8 +43,8 @@ android {
         applicationId = "com.example.slideshow"
         minSdk = 24
         targetSdk = 35
-        versionCode = 13
-        versionName = "2.4"
+        versionCode = 14
+        versionName = "3.0"
         buildConfigField("String", "MYTRACKER_SDK_KEY", "\"$myTrackerKey\"")
     }
 
