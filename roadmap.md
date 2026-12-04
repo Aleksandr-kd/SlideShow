@@ -195,3 +195,32 @@
   - [x] 33.6. bugfix: `HeicDecoder.Factory` матчит `.heic/.heif` по концу имени и MIME, а не по подстроке (`photo.heic.jpg` идёт как JPEG)
   - [x] 33.7. Осознанно не применялись из-за риска регрессии/запрета: SEC-A1, SEC-A4, SEC-A5, SEC-A6, SEC-A8, SEC-A9, SEC-A10, SEC-A11, SEC-A3 (MyTracker не трогался)
   - [x] 33.8. Debug и release собраны (`compileDebugKotlin`, `assembleDebug`, `assembleRelease`), эмулятор не запускался
+
+- [x] 34. Frontend-аудит: фиксы по отчёту (один коммит на находку):
+  - [x] 34.1. FE-H1: тап и драг слайдера «Время показа» разнесены по двум независимым `pointerInput`
+  - [x] 34.2. FE-H2: выделение фото перенесено из `rememberSaveable` в `SelectionViewModel` (Bundle больше не хранит тысячи URI)
+  - [x] 34.3. FE-M1: стартовый список `SlideshowViewModel` читается в `Dispatchers.IO`, а не в конструкторе на main thread
+  - [x] 34.4. FE-M2: `showSelectedSheet` закрывается через `LaunchedEffect`, без записи состояния в фазе композиции
+  - [x] 34.5. FE-M3: размер декодирования входит в `memoryCacheKey` Coil; инвалидация всех вариантов по префиксу URI
+  - [x] 34.6. FE-M4: подписи скорости вынесены в `plurals` с корректным склонением
+  - [x] 34.7. FE-M5: `SpeedPolicy` — единые границы/пресеты; пресет подсвечивается только при точном совпадении
+  - [x] 34.8. FE-M6: `canResume` пересчитывается при каждом изменении набора фото
+  - [x] 34.9. FE-M7: безопасная запись настроек (`IOException` не роняет процесс, `CancellationException` пробрасывается)
+  - [x] 34.10. FE-M8: `role`/`onClickLabel`/`selected`, touch targets 48 dp, `progressSemantics` у слайдера
+  - [x] 34.11. FE-M9: `FLAG_SECURE` на время слайд-шоу (скриншоты/Recents)
+  - [x] 34.12. FE-M10: автообновление запускается один раз и требует подтверждения перед перезапуском
+  - [x] 34.13. FE-M11: удаление выбранных за O(n+m), «Удалить всё» с подтверждением
+  - [x] 34.14. FE-M12: ручной ввод скорости коммитится и по потере фокуса
+  - [x] 34.15. L-01: `collectAsStateWithLifecycle` во всех точках входа
+  - [x] 34.16. L-02: флаги диалогов и раскрытых секций на `rememberSaveable`
+  - [x] 34.17. L-03: `BackHandler` регистрируется только при наличии Activity
+  - [x] 34.18. L-04: `sheetMaxWidth` — конечные 840 dp вместо `Dp.Infinity`
+  - [x] 34.19. L-05: `filterTouchesWhenObscured` на decorView (защита от tapjacking)
+  - [x] 34.20. L-06: `CancellationException` пробрасывается из prefetch и операций с музыкой
+  - [x] 34.21. L-10: позиция кнопки «Запустить» учитывает `LayoutDirection` (RTL)
+  - [x] 34.22. L-11: `AppViewModelFactory` сравнивает классы точно, а не через `isAssignableFrom`
+  - [x] 34.23. L-14: placeholder-кадр сбрасывается, если его удалили из набора
+  - [x] 34.24. L-15: убран дублирующийся импорт `height`
+  - [x] 34.25. L-16: выделение вычищается при изменении списка фото
+  - [x] 34.26. Осознанно не исправлялись: L-07 (нужен синхронный кэш темы), L-08 (рефакторинг замеров текста с риском регрессии), L-12 (нет тестовой инфраструктуры), L-13 (разбиение god-composable), L-09 закрыт в рамках FE-M8
+  - [x] 34.27. `assembleDebug` и `assembleRelease` собраны, эмулятор не запускался
