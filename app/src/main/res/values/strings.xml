@@ -35,6 +35,7 @@
     <string name="music_pick_track_hint">Выбрать файл — он будет повторяться</string>
     <string name="music_pick_folder">Папка с музыкой</string>
     <string name="music_pick_folder_hint">Плейлист из папки, до 200 треков</string>
+    <string name="music_pick_clear_hint">Показ без звука</string>
     <string name="music_shuffle">Перемешивать треки</string>
     <string name="music_error_title">Не удалось добавить музыку</string>
     <string name="music_error_unsupported">Этот аудиоформат не поддерживается</string>
