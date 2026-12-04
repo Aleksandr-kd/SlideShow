@@ -68,6 +68,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -75,6 +76,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -161,6 +163,18 @@ fun SettingsScreen(
                     mutableStateOf(((settings.speedMs / 1000L).coerceAtLeast(1)).toString())
                 }
                 val displaySeconds = (settings.speedMs / 1000L).coerceIn(1L, 999L)
+                val focusManager = LocalFocusManager.current
+
+                // FE-M12: значение применяется и по IME Done, и по любому уходу
+                // фокуса — иначе ввод «7» терялся при закрытии клавиатуры.
+                fun commitSpeed() {
+                    val sec = speedInput.toLongOrNull()
+                        ?.coerceIn(1L, 999L)
+                        ?: displaySeconds
+                    viewModel.setSpeed(sec * 1000L)
+                    speedInput = sec.toString()
+                    editingSpeed = false
+                }
 
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -193,14 +207,14 @@ fun SettingsScreen(
                                 imeAction = ImeAction.Done
                             ),
                             keyboardActions = KeyboardActions(onDone = {
-                                val sec = speedInput.toLongOrNull()
-                                    ?.coerceIn(1L, 999L)
-                                    ?: displaySeconds
-                                viewModel.setSpeed(sec * 1000L)
-                                speedInput = sec.toString()
-                                editingSpeed = false
+                                commitSpeed()
+                                focusManager.clearFocus()
                             }),
-                            modifier = Modifier.width(160.dp)
+                            modifier = Modifier
+                                .width(160.dp)
+                                .onFocusChanged { focusState ->
+                                    if (!focusState.isFocused && editingSpeed) commitSpeed()
+                                }
                         )
                     } else {
                         Surface(
