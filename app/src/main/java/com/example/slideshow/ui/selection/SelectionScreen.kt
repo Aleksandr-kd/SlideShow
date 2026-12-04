@@ -545,10 +545,14 @@ fun SelectionScreen(
     // снимает с него выделение (не удаляет), крестик — удаляет из набора.
     // Закрывается сам, когда выделенных не осталось.
     val selectedImages = uiState.images.filter { it.toString() in selectedUris }
-    if (showSelectedSheet) {
-        if (selectedImages.isEmpty()) {
+    // FE-M2: закрываем sheet эффектом после композиции, а не записью в
+    // MutableState прямо в её фазе (иначе backward-write и лишние рекомпозиции).
+    LaunchedEffect(showSelectedSheet, selectedImages.isEmpty()) {
+        if (showSelectedSheet && selectedImages.isEmpty()) {
             showSelectedSheet = false
-        } else {
+        }
+    }
+    if (showSelectedSheet && selectedImages.isNotEmpty()) {
             ModalBottomSheet(
                 onDismissRequest = { showSelectedSheet = false },
                 // На широких экранах (планшет) Material3 по умолчанию ограничивает
@@ -597,7 +601,6 @@ fun SelectionScreen(
                     }
                 }
             }
-        }
     }
 }
 
