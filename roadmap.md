@@ -288,3 +288,9 @@
   - [x] 44.4. Удалены неиспользуемые строки `resume_music_label`, `resume_music_folder`; строка «Фоновая музыка: …» и крестик на плитке убраны ранее (блок 42)
   - [x] 44.5. Аудит RuStore: permissions только INTERNET/ACCESS_NETWORK_STATE, нет debuggable/testOnly, allowBackup=false, cleartext запрещён, только MyTracker (без ANDROID_ID)
   - [x] 44.6. `assembleDebug` и `assembleRelease` собраны; подписанный APK — через `build-release.sh`
+
+- [x] 45. Ускорение сетки превью (A1 + A2), без риска зелёных помех:
+  - [x] 45.1. A1: `ThumbnailCache` — постоянные превью (маленькие JPEG) в `cacheDir/thumbs`, лимит 96 МиБ / 20000 файлов, LRU-вытеснение, ключ `sha256(uri)+размер`; при наличии файла `GridImage` грузит его и отключает disk-кэш Coil, иначе грузит оригинал и сохраняет результат; чистка при удалении фото и «Удалить всё»
+  - [x] 45.2. A2: первые 40 превью прогреваются в фоне после обхода папки (`THUMB_PREFETCH_COUNT`), последовательно
+  - [x] 45.3. Системный декодер HEIC не использован (сохранены корректные цвета); `#full` слайд-шоу не затронуто; RAM и disk/memory-кэш Coil не менялись
+  - [x] 45.4. `assembleDebug` и `assembleRelease` собраны; проверка — на стороне пользователя
