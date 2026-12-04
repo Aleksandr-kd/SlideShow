@@ -103,6 +103,9 @@ class SelectionViewModel(
                         usbCount = usb
                     )
                 }
+                // FE-M6: набор изменился — «Продолжить» должно соответствовать
+                // текущему списку, а не тому, что был при входе на экран.
+                refreshCanResume()
             }
             .launchIn(viewModelScope)
 
