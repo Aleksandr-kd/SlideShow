@@ -69,8 +69,6 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.listSaver
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -170,16 +168,9 @@ fun SelectionScreen(
         ActivityResultContracts.OpenDocumentTree()
     ) { treeUri -> if (treeUri != null) viewModel.setMusicFolder(treeUri) }
 
-    // Выбранные для удаления фото (Set из строковых URI, сохраняется при повороте).
-    // SEC-A7/bugfix: Set не входит в Bundle-типы autoSaver и падал бы при
-    // восстановлении состояния после process death. Явный listSaver решает это.
-    val selectedUrisSaver = listSaver<Set<String>, String>(
-        save = { it.toList() },
-        restore = { it.toSet() }
-    )
-    var selectedUris by rememberSaveable(stateSaver = selectedUrisSaver) {
-        mutableStateOf(setOf<String>())
-    }
+    // FE-H2: выделение живёт в ViewModel. Bundle больше не хранит тысячи URI,
+    // поэтому поворот переживаем, а process death теряет только временное выделение.
+    val selectedUris by viewModel.selected.collectAsState()
 
     // Диалог «Продолжить с того места / Начать заново» при повторном запуске
     // слайд-шоу с тем же набором фотографий.
@@ -211,7 +202,7 @@ fun SelectionScreen(
         selectedUris.mapNotNull { savedKey ->
             uiState.images.firstOrNull { it.toString() == savedKey }
         }.let { viewModel.removeImages(it) }
-        selectedUris = emptySet()
+        viewModel.clearSelection()
     }
 
     val gridState = rememberLazyGridState()
@@ -286,10 +277,10 @@ fun SelectionScreen(
                                         selectedCount = selectedUris.size,
                                         totalCount = uiState.images.size,
                                         deleteSelected = deleteSelected,
-                                        clearSelection = { selectedUris = emptySet() },
+                                        clearSelection = { viewModel.clearSelection() },
                                         deleteAll = {
                                             viewModel.clearAll()
-                                            selectedUris = emptySet()
+                                            viewModel.clearSelection()
                                         },
                                         onViewSelected = { showSelectedSheet = true }
                                     )
@@ -319,13 +310,10 @@ fun SelectionScreen(
                             uri = uri,
                             previewSizePx = previewSizePx,
                             selected = selected,
-                            onTap = {
-                                selectedUris = if (selected) selectedUris - uri.toString()
-                                else selectedUris + uri.toString()
-                            },
+                            onTap = { viewModel.toggleSelected(uri.toString()) },
                             onRemove = {
                                 viewModel.removeImage(uri)
-                                selectedUris = selectedUris - uri.toString()
+                                viewModel.removeFromSelection(uri.toString())
                             }
                         )
                     }
@@ -598,12 +586,10 @@ fun SelectionScreen(
                                     previewSizePx = previewSizePx,
                                     selected = true,
                                     showRemoveIcon = false,
-                                    onTap = {
-                                        selectedUris = selectedUris - uri.toString()
-                                    },
+                                    onTap = { viewModel.removeFromSelection(uri.toString()) },
                                     onRemove = {
                                         viewModel.removeImage(uri)
-                                        selectedUris = selectedUris - uri.toString()
+                                        viewModel.removeFromSelection(uri.toString())
                                     }
                                 )
                             }

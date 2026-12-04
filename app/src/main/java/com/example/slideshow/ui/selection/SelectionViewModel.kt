@@ -63,6 +63,24 @@ class SelectionViewModel(
     private val _uiState = MutableStateFlow(SelectionUiState(loading = true))
     val uiState: StateFlow<SelectionUiState> = _uiState.asStateFlow()
 
+    // FE-H2: выделение — эфемерное UI-состояние, а не Bundle. Раньше Set<String>
+    // из тысяч content-URI сохранялся в onSaveInstanceState и рисковал
+    // TransactionTooLargeException при уходе в фон.
+    private val _selected = MutableStateFlow<Set<String>>(emptySet())
+    val selected: StateFlow<Set<String>> = _selected.asStateFlow()
+
+    fun toggleSelected(key: String) {
+        _selected.update { if (key in it) it - key else it + key }
+    }
+
+    fun removeFromSelection(key: String) {
+        _selected.update { it - key }
+    }
+
+    fun clearSelection() {
+        _selected.value = emptySet()
+    }
+
     // Сериализуем все мутации репозитория, чтобы фоновые задачи (init/addImages)
     // не перетирали свежие изменения пользователя (гонка).
     private val mutationMutex = Mutex()
