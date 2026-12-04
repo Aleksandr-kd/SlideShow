@@ -133,6 +133,12 @@ fun SlideshowScreen(
     // Последний успешно отрисованный кадр: используется как placeholder, чтобы
     // при смене кадра не было чёрной вспышки, пока новый uri читается из кэша.
     var lastShownUri by remember { mutableStateOf<Uri?>(null) }
+    // L-14: если кадр удалили из набора, он больше не должен подставляться как
+    // placeholder при загрузке следующего.
+    LaunchedEffect(state.images) {
+        val shown = lastShownUri
+        if (shown != null && shown !in state.images) lastShownUri = null
+    }
 
     // Размер кадра слайд-шоу (C1): декодируем до разрешения экрана, а не до
     // полного оригинала (обычно 12–50 МП, которые экран всё равно не покажет).
