@@ -83,6 +83,9 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
@@ -878,9 +881,10 @@ private fun PickerRow(
                 if (musicConfig.hasMusic && !musicBusy) {
                     IconButton(
                         onClick = onClearMusic,
+                        // FE-M8: touch target 48 dp.
                         modifier = Modifier
                             .align(Alignment.TopEnd)
-                            .size(32.dp)
+                            .size(48.dp)
                     ) {
                         Icon(
                             Icons.Filled.Close,
@@ -1385,7 +1389,15 @@ fun GridImage(
             .aspectRatio(1f)
             .clip(shape)
             .shadow(if (selected) 8.dp else 3.dp, shape, clip = false)
-            .clickable { onTap() }
+            // FE-M8: роль и действие для TalkBack + объявление выбранного состояния.
+            .clickable(
+                role = Role.Button,
+                onClickLabel = stringResource(
+                    if (selected) R.string.selection_deselect_photo
+                    else R.string.selection_select_photo
+                )
+            ) { onTap() }
+            .semantics { this.selected = selected }
     ) {
         AsyncImage(
             model = request,
@@ -1408,9 +1420,10 @@ fun GridImage(
             if (showRemoveIcon) {
                 IconButton(
                     onClick = onRemove,
+                    // FE-M8: touch target 48 dp (иконка остаётся 20 dp).
                     modifier = Modifier
                         .align(Alignment.TopEnd)
-                        .size(32.dp)
+                        .size(48.dp)
                 ) {
                     Icon(
                         Icons.Filled.Close,

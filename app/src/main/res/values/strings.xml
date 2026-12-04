@@ -45,6 +45,8 @@
     <string name="selection_error_message">Часть файлов не удалось прочитать. Проверьте доступ к папке и попробуйте снова.</string>
     <string name="action_ok">Понятно</string>
     <string name="action_delete">Удалить</string>
+    <string name="selection_select_photo">Выбрать фото</string>
+    <string name="selection_deselect_photo">Снять выделение</string>
 
     <!-- Settings -->
     <string name="settings_title">Настройки</string>

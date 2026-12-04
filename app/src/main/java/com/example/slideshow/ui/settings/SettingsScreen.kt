@@ -5,6 +5,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.progressSemantics
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -77,6 +78,8 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
@@ -536,12 +539,20 @@ private fun SpeedSlider(
     modifier: Modifier = Modifier
 ) {
     val colors = MaterialTheme.colorScheme
+    val sliderDescription = stringResource(R.string.settings_speed)
     // FE-H1: тап и драг — два независимых gesture-цикла. detectTapGestures
     // внутри awaitEachGesture никогда не возвращает управление, поэтому второй
     // детектор в том же pointerInput не регистрировался и драг не работал.
     BoxWithConstraints(
         modifier = modifier
             .height(40.dp)
+            // FE-M8: слайдер озвучивает значение и диапазон для TalkBack.
+            .progressSemantics(
+                value = value,
+                valueRange = 0f..(valueCount - 1).coerceAtLeast(1).toFloat(),
+                steps = (valueCount - 2).coerceAtLeast(0)
+            )
+            .semantics { contentDescription = sliderDescription }
             .pointerInput(valueCount) {
                 detectTapGestures { offset ->
                     onValueChange(speedIndexFromX(offset.x, size.width.toFloat(), valueCount))
