@@ -16,7 +16,7 @@ class AppViewModelFactory(private val app: SlideShowApplication) : ViewModelProv
             SelectionViewModel::class.java ->
                 SelectionViewModel(app.imageRepository, app.settingsRepository, app.musicRepository) as T
             SettingsViewModel::class.java ->
-                SettingsViewModel(app.settingsRepository) as T
+                SettingsViewModel(app.settingsRepository, app.appScope) as T
             SlideshowViewModel::class.java ->
                 SlideshowViewModel(app.imageRepository, app.settingsRepository, app.musicController) as T
             else -> throw IllegalArgumentException("Unknown ViewModel class: ${modelClass.name}")

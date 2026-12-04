@@ -14,8 +14,15 @@ import com.example.slideshow.data.MusicRepository
 import com.example.slideshow.data.SettingsRepository
 import com.example.slideshow.image.HeicDecoder
 import com.my.tracker.MyTracker
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 
 class SlideShowApplication : Application(), ImageLoaderFactory {
+
+    // Запись настроек не должна обрываться при закрытии экрана: viewModelScope
+    // отменяется на popBackStack, и DataStore.edit мог не дойти до диска.
+    val appScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     val settingsRepository: SettingsRepository by lazy { SettingsRepository(this) }
     val imageRepository: ImageRepository by lazy { ImageRepository(this) }

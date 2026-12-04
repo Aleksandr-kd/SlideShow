@@ -11,13 +11,17 @@ import com.example.slideshow.model.ThemeMode
 import com.example.slideshow.model.TransitionMode
 import com.example.slideshow.model.TransitionSpeed
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
 class SettingsViewModel(
-    private val settingsRepository: SettingsRepository
+    private val settingsRepository: SettingsRepository,
+    // Запись переживает закрытие экрана: viewModelScope отменяется на
+    // popBackStack, и DataStore.edit мог не успеть сохранить значение.
+    private val writeScope: CoroutineScope? = null
 ) : ViewModel() {
 
     val settings: StateFlow<Settings> = settingsRepository.settings
@@ -27,7 +31,10 @@ class SettingsViewModel(
     // повреждён). Без перехвата это uncaught exception в viewModelScope и
     // падение процесса.
     private fun write(block: suspend () -> Unit) {
-        viewModelScope.launch {
+        // writeScope (application-scope) переживает закрытие экрана; без него
+        // запись отменялась бы вместе с ViewModel на popBackStack.
+        val scope = writeScope ?: viewModelScope
+        scope.launch {
             try {
                 block()
             } catch (e: CancellationException) {
