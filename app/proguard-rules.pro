@@ -33,3 +33,14 @@
 # MyTracker SDK
 -keep class com.my.tracker.** { *; }
 -dontwarn com.my.tracker.**
+
+# Релиз: вырезаем вызовы android.util.Log. Тексты логов не содержат
+# пользовательских данных, но в проде им нечего делать. R8 по умолчанию их
+# не удаляет; assumenosideeffects делает вызовы no-op и убирает строки.
+-assumenosideeffects class android.util.Log {
+    public static *** d(...);
+    public static *** v(...);
+    public static *** i(...);
+    public static *** w(...);
+    public static *** e(...);
+}
