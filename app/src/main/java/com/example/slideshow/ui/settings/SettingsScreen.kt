@@ -68,6 +68,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
@@ -160,6 +162,14 @@ fun SettingsScreen(
                     mutableFloatStateOf(speedIndex(settings.speedMs).toFloat())
                 }
                 var editingSpeed by remember { mutableStateOf(false) }
+                // FE-M12: фокус-трекинг. onFocusChanged вызывается и при первом
+                // показе поля с isFocused=false — без этого флага commitSpeed()
+                // закрывал поле сразу после тапа, и ввод был невозможен.
+                var speedFieldFocused by remember { mutableStateOf(false) }
+                val speedFocusRequester = remember { FocusRequester() }
+                LaunchedEffect(editingSpeed) {
+                    if (editingSpeed) speedFocusRequester.requestFocus()
+                }
                 var speedInput by remember(settings.speedMs) {
                     mutableStateOf(((settings.speedMs / 1000L).coerceAtLeast(1)).toString())
                 }
@@ -213,8 +223,14 @@ fun SettingsScreen(
                             }),
                             modifier = Modifier
                                 .width(160.dp)
+                                .focusRequester(speedFocusRequester)
                                 .onFocusChanged { focusState ->
-                                    if (!focusState.isFocused && editingSpeed) commitSpeed()
+                                    if (focusState.isFocused) {
+                                        speedFieldFocused = true
+                                    } else if (speedFieldFocused) {
+                                        speedFieldFocused = false
+                                        commitSpeed()
+                                    }
                                 }
                         )
                     } else {
