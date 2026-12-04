@@ -82,6 +82,12 @@ class SelectionViewModel(
         _selected.value = emptySet()
     }
 
+    // L-16: после внешнего удаления/чистки в выделении не должно оставаться
+    // ключей, которых нет в текущем списке, иначе счётчик «N/M» врёт.
+    fun retainSelection(keys: Set<String>) {
+        _selected.update { it intersect keys }
+    }
+
     // Сериализуем все мутации репозитория, чтобы фоновые задачи (init/addImages)
     // не перетирали свежие изменения пользователя (гонка).
     private val mutationMutex = Mutex()
