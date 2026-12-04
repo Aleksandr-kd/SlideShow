@@ -94,16 +94,9 @@ class SlideshowViewModel(
     // каждые 50 мс бесконечно и не блокировал дозаливку остального буфера.
     private val retryCooldownUntil = ConcurrentHashMap<Uri, Long>()
 
-    // Стартовый список читаем один раз (два синхронных getUris() на главном
-    // потоке в инициализаторе были лишней нагрузкой для 500+ URI).
-    private val initialUris = imageRepository.getUris()
-
-    private val _uiState = MutableStateFlow(
-        SlideshowUiState(
-            images = initialUris,
-            order = buildOrder(initialUris, PlayOrder.SEQUENTIAL)
-        )
-    )
+    // FE-M1: стартовый список читаем в IO после создания VM, а не синхронно в
+    // конструкторе на main thread (SharedPreferences + binder + JSON до 5000 URI).
+    private val _uiState = MutableStateFlow(SlideshowUiState())
     val uiState: StateFlow<SlideshowUiState> = _uiState.asStateFlow()
 
     init {
@@ -111,6 +104,25 @@ class SlideshowViewModel(
         // Без этого после stop() предыдущего показа поздняя эмиссия DataStore
         // пересоздавала плеер с нулевой позицией.
         musicController.beginSession()
+
+        // FE-M1: начальный список грузим в IO. observeUris() ниже может прислать
+        // его первым — тогда второй раз не перезаписываем уже показанный набор.
+        viewModelScope.launch {
+            val uris = withContext(Dispatchers.IO) { imageRepository.getUris() }
+            if (uris.isNotEmpty()) {
+                _uiState.update { state ->
+                    if (state.images.isEmpty()) {
+                        state.copy(
+                            images = uris,
+                            order = buildOrder(uris, state.playOrder)
+                        )
+                    } else {
+                        state
+                    }
+                }
+                restartTimer()
+            }
+        }
 
         // Актуальный список картинок: если картинки добавили/удалили, пока слайдшоу
         // открыто — подхватываем без пересоздания VM (фикс расимметрии кэша).
