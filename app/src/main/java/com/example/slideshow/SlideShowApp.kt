@@ -2,10 +2,10 @@ package com.example.slideshow
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
@@ -36,7 +36,7 @@ fun SlideShowApp() {
     val app = LocalContext.current.applicationContext as? SlideShowApplication
         ?: error("Application must be SlideShowApplication (check AndroidManifest android:name)")
     val factory = remember { AppViewModelFactory(app) }
-    val settings by app.settingsRepository.settings.collectAsState(initial = Settings())
+    val settings by app.settingsRepository.settings.collectAsStateWithLifecycle(initialValue = Settings())
 
     SlideShowTheme(themeMode = settings.theme) {
         AppUpdateHelper()
