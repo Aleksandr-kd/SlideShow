@@ -72,7 +72,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -144,9 +143,10 @@ fun SettingsScreen(
     var speedInput by remember(settings.speedMs) {
         mutableStateOf(((settings.speedMs / 1000L).coerceAtLeast(1)).toString())
     }
-    // onFocusChanged вызывается и при первом показе поля с isFocused=false —
-    // без этого флага commitSpeed() закрывал поле сразу после тапа.
-    var speedFieldFocused by remember { mutableStateOf(false) }
+    // Баг Redmi 8 (MIUI): при открытии клавиатуры окно кратко теряет фокус,
+    // onFocusChanged приходил с isFocused=false и закрывал поле сразу после
+    // тапа — «появилось и исчезло». Поэтому по потере фокуса НЕ коммитим:
+    // значение применяется по IME Done, слайдеру и при уходе с экрана.
     val speedFocusRequester = remember { FocusRequester() }
     val focusManager = LocalFocusManager.current
     val displaySeconds = (settings.speedMs / 1000L).coerceIn(1L, 999L)
@@ -245,14 +245,6 @@ fun SettingsScreen(
                             modifier = Modifier
                                 .width(160.dp)
                                 .focusRequester(speedFocusRequester)
-                                .onFocusChanged { focusState ->
-                                    if (focusState.isFocused) {
-                                        speedFieldFocused = true
-                                    } else if (speedFieldFocused) {
-                                        speedFieldFocused = false
-                                        commitSpeed()
-                                    }
-                                }
                         )
                     } else {
                         Surface(
