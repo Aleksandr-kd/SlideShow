@@ -294,6 +294,9 @@ fun SettingsScreen(
                         editingSpeed = false
                     },
                     valueCount = speedOptions.size,
+                    // Ручное значение вне пресетов — кружок на шкале не рисуем,
+                    // иначе он показывал «10» при введённых «11».
+                    exactMatch = SpeedPolicy.isPreset(settings.speedMs),
                     modifier = Modifier.fillMaxWidth()
                 )
                 Row(modifier = Modifier.fillMaxWidth()) {
@@ -586,8 +589,16 @@ private fun SpeedSlider(
     valueCount: Int,
     onValueChange: (Float) -> Unit,
     onValueChangeFinished: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    // Сохранённое значение совпадает с одним из делений шкалы. Если нет (ручной
+    // ввод вроде «11 с»), ползунок не рисуем: иначе он «прилипал» к ближайшему
+    // пресету (10 с), и на экране было два разных значения — 11 в поле и 10
+    // под кружком.
+    exactMatch: Boolean = true
 ) {
+    // Пока пользователь тянет/тапает, ползунок ведём за пальцем независимо от
+    // exactMatch: иначе он «телепортировался» бы только после отпускания.
+    var dragging by remember { mutableStateOf(false) }
     val colors = MaterialTheme.colorScheme
     val sliderDescription = stringResource(R.string.settings_speed)
     // FE-H1: тап и драг — два независимых gesture-цикла. detectTapGestures
@@ -605,21 +616,30 @@ private fun SpeedSlider(
             .semantics { contentDescription = sliderDescription }
             .pointerInput(valueCount) {
                 detectTapGestures { offset ->
+                    dragging = true
                     onValueChange(speedIndexFromX(offset.x, size.width.toFloat(), valueCount))
                     onValueChangeFinished()
+                    dragging = false
                 }
             }
             .pointerInput(valueCount) {
                 detectHorizontalDragGestures(
                     onDragStart = { offset ->
+                        dragging = true
                         onValueChange(speedIndexFromX(offset.x, size.width.toFloat(), valueCount))
                     },
                     onHorizontalDrag = { change, _ ->
                         change.consume()
                         onValueChange(speedIndexFromX(change.position.x, size.width.toFloat(), valueCount))
                     },
-                    onDragEnd = { onValueChangeFinished() },
-                    onDragCancel = { onValueChangeFinished() }
+                    onDragEnd = {
+                        dragging = false
+                        onValueChangeFinished()
+                    },
+                    onDragCancel = {
+                        dragging = false
+                        onValueChangeFinished()
+                    }
                 )
             }
     ) {
@@ -644,6 +664,9 @@ private fun SpeedSlider(
                 size.width * ((i + 0.5f) / n)
             }
             val thumbX = positions[index]
+            // Ручное значение вне пресетов: ползунок скрыт, чтобы не показывать
+            // два разных числа одновременно. Во время жеста ведём его за пальцем.
+            val showThumb = exactMatch || dragging
 
             // Неактивная часть трека.
             drawRoundRect(
@@ -652,27 +675,32 @@ private fun SpeedSlider(
                 size = Size(endX - startX, trackHeightPx),
                 cornerRadius = CornerRadius(trackHeightPx / 2f)
             )
-            // Активная часть трека — тянется до ползунка.
-            drawRoundRect(
-                color = colors.primary,
-                topLeft = Offset(startX, y - trackHeightPx / 2f),
-                size = Size((thumbX - startX).coerceAtLeast(trackHeightPx), trackHeightPx),
-                cornerRadius = CornerRadius(trackHeightPx / 2f)
-            )
+            // Активная часть трека — тянется до ползунка (или до начала, если
+            // ползунок скрыт).
+            if (showThumb) {
+                drawRoundRect(
+                    color = colors.primary,
+                    topLeft = Offset(startX, y - trackHeightPx / 2f),
+                    size = Size((thumbX - startX).coerceAtLeast(trackHeightPx), trackHeightPx),
+                    cornerRadius = CornerRadius(trackHeightPx / 2f)
+                )
+            }
             // Точки-разделители: на них становится кружок.
             positions.forEachIndexed { i, x ->
                 drawCircle(
-                    color = if (i == index) colors.primary else colors.outlineVariant,
+                    color = if (showThumb && i == index) colors.primary else colors.outlineVariant,
                     radius = tickRadiusPx,
                     center = Offset(x, y)
                 )
             }
             // Круглый ползунок.
-            drawCircle(
-                color = colors.primary,
-                radius = thumbPx,
-                center = Offset(thumbX, y)
-            )
+            if (showThumb) {
+                drawCircle(
+                    color = colors.primary,
+                    radius = thumbPx,
+                    center = Offset(thumbX, y)
+                )
+            }
         }
     }
 }
