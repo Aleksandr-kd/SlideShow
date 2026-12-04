@@ -65,6 +65,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.focus.onFocusChanged
@@ -121,7 +122,7 @@ fun SettingsScreen(
     val settings by viewModel.settings.collectAsStateWithLifecycle()
 
     val scrollState = rememberScrollState()
-    var interfaceExpanded by remember { mutableStateOf(false) }
+    var interfaceExpanded by rememberSaveable { mutableStateOf(false) }
     // Флаг «нужен скролл к раскрытой секции». Включается по тапу и сбрасывается
     // после того, как Android измерит выросший контент и обновит maxValue.
     var scrollToInterface by remember { mutableStateOf(false) }

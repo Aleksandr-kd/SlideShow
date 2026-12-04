@@ -68,6 +68,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -177,11 +178,11 @@ fun SelectionScreen(
 
     // Диалог «Продолжить с того места / Начать заново» при повторном запуске
     // слайд-шоу с тем же набором фотографий.
-    var showResumeDialog by remember { mutableStateOf(false) }
+    var showResumeDialog by rememberSaveable { mutableStateOf(false) }
     // Второй вопрос диалога: решение про музыку для конкретного запуска.
-    var dialogMusicEnabled by remember { mutableStateOf(true) }
+    var dialogMusicEnabled by rememberSaveable { mutableStateOf(true) }
     // Решение «Продолжить музыку» (true) или «Музыка с начала» (false).
-    var dialogContinueMusic by remember { mutableStateOf(true) }
+    var dialogContinueMusic by rememberSaveable { mutableStateOf(true) }
     LaunchedEffect(showResumeDialog) {
         if (showResumeDialog) {
             dialogMusicEnabled = uiState.music.enabled
@@ -191,10 +192,10 @@ fun SelectionScreen(
 
     // Bottom sheet «Просмотреть выбранное» — сетка выделенных фото, где можно
     // быстро снять выделение или удалить отдельные кадры.
-    var showSelectedSheet by remember { mutableStateOf(false) }
+    var showSelectedSheet by rememberSaveable { mutableStateOf(false) }
 
     // Тап по плитке музыки открывает выбор источника: один трек или папка.
-    var showMusicSheet by remember { mutableStateOf(false) }
+    var showMusicSheet by rememberSaveable { mutableStateOf(false) }
 
     // При каждом возврате на этот экран (в т.ч. после выхода из слайд-шоу)
     // перечитываем сохранённую сессию — иначе canResume остаётся устаревшим
@@ -209,7 +210,7 @@ fun SelectionScreen(
     }
 
     // FE-M11: «Удалить всё» — деструктивное действие, спрашиваем подтверждение.
-    var confirmDeleteAll by remember { mutableStateOf(false) }
+    var confirmDeleteAll by rememberSaveable { mutableStateOf(false) }
 
     val gridState = rememberLazyGridState()
 
