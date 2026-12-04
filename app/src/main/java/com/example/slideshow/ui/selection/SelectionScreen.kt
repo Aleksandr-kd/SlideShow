@@ -784,10 +784,14 @@ private fun PickerRow(
         // убираем подсказку, но сохраняем подпись и число.
         fun rowHintFits(tile: PickerTileSpec): Boolean = rowContentFits(tile, showHint = true)
 
+        // Вертикальная раскладка требует текст в одну строку: если название
+        // («Галерея» и т.п.) или подсказка не влезают целиком, плитки
+        // показываются без текста (IconOnly), а не с переносом на вторую
+        // строку.
         fun fitsColumn(tile: PickerTileSpec): Boolean {
             if (columnTextWidth <= 0.dp) return false
-            val labelLayout = measure(tile.label, typography.titleLarge, 2, columnTextWidth)
-            val hintLayout = measure(tile.hint, typography.bodySmall, 2, columnTextWidth)
+            val labelLayout = measure(tile.label, typography.titleLarge, 1, columnTextWidth)
+            val hintLayout = measure(tile.hint, typography.bodySmall, 1, columnTextWidth)
             if (labelLayout.hasVisualOverflow || hintLayout.hasVisualOverflow) return false
             // Иконка, название и подсказка стоят блоком по центру плитки.
             val contentHeight = with(density) { 30.dp.roundToPx() } +
@@ -1409,7 +1413,8 @@ private fun PickerButtonContent(
                 Text(
                     label,
                     style = MaterialTheme.typography.titleLarge,
-                    maxLines = 2,
+                    maxLines = 1,
+                    softWrap = false,
                     textAlign = TextAlign.Center,
                     overflow = TextOverflow.Clip
                 )
@@ -1419,7 +1424,8 @@ private fun PickerButtonContent(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center,
-                    maxLines = 2,
+                    maxLines = 1,
+                    softWrap = false,
                     overflow = TextOverflow.Clip
                 )
             }
