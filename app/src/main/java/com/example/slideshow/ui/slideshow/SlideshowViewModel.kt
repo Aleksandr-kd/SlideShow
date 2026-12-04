@@ -58,10 +58,10 @@ private fun advanceTotal(total: Int, position: Int, delta: Int): Int {
 }
 
 // Сколько ждать загрузки следующего кадра, прежде чем всё равно перейти к нему.
-// Компромисс: раньше таймер перескакивал через «неготовый» кадр к ближайшему
-// готовому, из-за чего фото пролетали. Теперь двигаемся строго по порядку и ждём
-// предзагрузку, но с ограничением, чтобы битый файл не заморозил слайд-шоу.
-private const val WAIT_NEXT_FRAME_TIMEOUT_MS = 1500L
+// Держим щедро (AOSP ждёт декод без таймаута): пока кадр не готов, на экране
+// остаётся предыдущий — чёрной вспышки нет. Таймаут нужен только чтобы битый
+// файл не заморозил показ; недоступные (в backoff) кадры не ждём вовсе.
+private const val WAIT_NEXT_FRAME_TIMEOUT_MS = 6000L
 
 class SlideshowViewModel(
     private val imageRepository: ImageRepository,
@@ -465,7 +465,10 @@ class SlideshowViewModel(
                 // текущий кадр), но не вечно — битый кадр застревать не должен.
                 if (nextUri != null) {
                     val deadline = System.currentTimeMillis() + WAIT_NEXT_FRAME_TIMEOUT_MS
-                    while (System.currentTimeMillis() < deadline && !readyUris.contains(nextUri)) {
+                    // Ждём готовности, но битый/недоступный кадр (в backoff) не
+                    // держим — иначе каждая «мёртвая» фотография вешала бы показ.
+                    while (System.currentTimeMillis() < deadline &&
+                        !readyUris.contains(nextUri) && shouldPreload(nextUri)) {
                         delay(minOf(speedMs, 80))
                     }
                 }

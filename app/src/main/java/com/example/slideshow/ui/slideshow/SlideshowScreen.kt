@@ -46,7 +46,6 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import kotlin.math.abs
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Size
@@ -85,6 +84,18 @@ import kotlinx.coroutines.withContext
 // перехода — меньше мигание/задержка на смене кадра. Дальше не растим, чтобы не
 // повышать риск OOM пиково на слабых устройствах.
 private const val BUFFER_SIZE = 5
+
+// S1: размер запроса мгновенной заглушки кадра. Он КВАДРАТНЫЙ и маленький —
+// по этому признаку HeicDecoder отдаёт встроенную HEIC-миниатюру ('thmb', ~320)
+// вместо полного декода. Для прочих форматов это просто уменьшенный декод.
+// Заглушка видна, пока грузится полный кадр (screenW×screenH), и убирает
+// чёрную вспышку/«залипание» чужого кадра при смене.
+private const val THUMB_FRAME_DIM = 512
+
+// Сколько ждём готовности кадра перед показом (AOSP-паттерн «decode-ahead →
+// show»). Пока кадр не готов — на экране держится предыдущий, чёрной вспышки
+// нет. Ограничение нужно только чтобы вечно не ждать битый/недоступный файл.
+private const val READY_TIMEOUT_MS = 4_000L
 
 @Composable
 fun SlideshowScreen(
@@ -130,16 +141,6 @@ fun SlideshowScreen(
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val current = state.current
 
-    // Последний успешно отрисованный кадр: используется как placeholder, чтобы
-    // при смене кадра не было чёрной вспышки, пока новый uri читается из кэша.
-    var lastShownUri by remember { mutableStateOf<Uri?>(null) }
-    // L-14: если кадр удалили из набора, он больше не должен подставляться как
-    // placeholder при загрузке следующего.
-    LaunchedEffect(state.images) {
-        val shown = lastShownUri
-        if (shown != null && shown !in state.images) lastShownUri = null
-    }
-
     // Размер кадра слайд-шоу (C1): декодируем до разрешения экрана, а не до
     // полного оригинала (обычно 12–50 МП, которые экран всё равно не покажет).
     // Это ускоряет загрузку каждого кадра в разы.
@@ -176,6 +177,18 @@ fun SlideshowScreen(
             // Этот ключ используют и показ (SubcomposeAsyncImage), и prefetch,
             // поэтому сверка с кэшем точная.
             .memoryCacheKey("$uri#full@${screenW}x$screenH")
+            .diskCacheKey(uri.toString())
+            .build()
+    }
+    // S1: запрос мгновенной заглушки — встроенная HEIC-миниатюра текущего кадра.
+    // Отдельный ключ памяти (#thumb), иначе маленькая миниатюра перетрёт кадр
+    // слайд-шоу (#full) в memory cache. diskCacheKey общий с оригиналом — читаем
+    // закодированные байты из disk-кэша Coil, а не с флешки повторно.
+    val thumbRequest: (Uri) -> ImageRequest = { uri ->
+        ImageRequest.Builder(context)
+            .data(uri)
+            .size(THUMB_FRAME_DIM)
+            .memoryCacheKey("$uri#thumb")
             .diskCacheKey(uri.toString())
             .build()
     }
@@ -273,6 +286,31 @@ fun SlideshowScreen(
         return
     }
 
+    // AOSP-паттерн «сначала декодируй — потом показывай»: на экране всегда
+    // ГОТОВЫЙ кадр. `shown` меняется только когда целевой кадр уже в memory
+    // cache Coil, поэтому AnimatedContent переходит между двумя готовыми
+    // кадрами — чёрной вспышки нет даже при интервале 1–2 с. Не успел декод —
+    // держим предыдущий кадр (как стоковая галерея), а не чёрный экран.
+    var shown by remember { mutableStateOf(current) }
+    // Кадр, показанный ДО текущего. Держим его отдельным нижним слоем, чтобы
+    // переходы не «проваливались» в чёрный фон (см. отрисовку ниже). В AOSP
+    // SlideshowView это mPrevTexture, который рисуется под mCurrentTexture.
+    var previous by remember { mutableStateOf<Uri?>(null) }
+    LaunchedEffect(current, screenW, screenH) {
+        val target = current
+        if (target == shown) return@LaunchedEffect
+        val deadline = System.currentTimeMillis() + READY_TIMEOUT_MS
+        while (System.currentTimeMillis() < deadline && !isCachedInMemory(target)) {
+            delay(16)
+        }
+        previous = shown
+        shown = target
+    }
+    // Номер кадра — от ФАКТИЧЕСКИ показанного (shown), а не от позиции таймера:
+    // при отставании декода счётчик не убегает вперёд картинки.
+    val shownNumber = state.images.indexOf(shown).takeIf { it >= 0 }?.plus(1)
+        ?: (state.order.getOrNull(state.position) ?: state.position) + 1
+
     Box(
         Modifier
             .fillMaxSize()
@@ -305,9 +343,28 @@ fun SlideshowScreen(
                 }
             }
     ) {
-        val transitionDuration = state.transitionSpeed.durationMs
+        // Нижний слой: предыдущий ГОТОВЫЙ кадр. При любом переходе фон — это
+        // фото, а не чёрный цвет: crossfade/zoom/сдвиг «проседают» к фону, и без
+        // подложки между сменами виден чёрный (это и есть баг «чёрный переход»).
+        // В AOSP SlideshowView это mPrevTexture под mCurrentTexture.
+        previous?.let { prev ->
+            AsyncImage(
+                model = imageRequest(prev),
+                contentDescription = null,
+                contentScale = ContentScale.Fit,
+                modifier = Modifier.fillMaxSize()
+            )
+        }
+
+        // Переход обязан быть КОРОЧЕ интервала: иначе слайд-шоу превращается в
+        // непрерывный кроссфейд, который постоянно «проседает» к фону (при
+        // «Время показа» 1–2 с против перехода до 2.4 с это и выглядело как
+        // чёрный экран). Даём кадру постоять: переход ≤ половины интервала.
+        // В AOSP переход 1 с против показа 3 с.
+        val maxTransition = (state.speedMs / 2).toInt().coerceAtLeast(200)
+        val transitionDuration = minOf(state.transitionSpeed.durationMs, maxTransition)
         AnimatedContent(
-            targetState = current,
+            targetState = shown,
             transitionSpec = {
                 when (state.transition) {
                     TransitionMode.NONE -> EnterTransition.None togetherWith ExitTransition.None
@@ -332,40 +389,26 @@ fun SlideshowScreen(
             modifier = Modifier.fillMaxSize(),
             label = "slideshow_transition"
         ) { uri ->
-            // Последний успешно отрисованный кадр: пока новый uri читается из кэша
-            // (или перечитывается с диска из-за вытеснения LRU), на его месте держим
-            // ПРЕДЫДУЩИЙ кадр — вместо чёрной вспышки виден прежний кадр.
-            val lastShown = lastShownUri.takeIf { it != uri }
+            // Заглушка обычно нужна только для самого первого кадра (предыдущего
+            // ещё нет): показываем встроенную HEIC-миниатюру, чтобы не было
+            // чёрного. Предыдущий кадр держит нижний слой под AnimatedContent,
+            // поэтому подставлять его сюда больше не нужно.
+            val placeholder: @Composable () -> Unit = {
+                AsyncImage(
+                    model = thumbRequest(uri),
+                    contentDescription = null,
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier.fillMaxSize()
+                )
+            }
             SubcomposeAsyncImage(
                 model = imageRequest(uri),
                 contentDescription = null,
                 contentScale = ContentScale.Fit,
                 modifier = Modifier.fillMaxSize(),
-                loading = {
-                    if (lastShown != null) {
-                        AsyncImage(
-                            model = imageRequest(lastShown),
-                            contentDescription = null,
-                            contentScale = ContentScale.Fit,
-                            modifier = Modifier.fillMaxSize()
-                        )
-                    }
-                },
-                // Ошибка загрузки: тихий чёрный фон без «битой» иконки — кадр
-                // просто редко проскакивает, не раздражая пользователя.
-                error = {
-                    if (lastShown != null) {
-                        AsyncImage(
-                            model = imageRequest(lastShown),
-                            contentDescription = null,
-                            contentScale = ContentScale.Fit,
-                            modifier = Modifier.fillMaxSize()
-                        )
-                    }
-                },
-                onSuccess = {
-                    lastShownUri = uri
-                }
+                loading = { placeholder() },
+                // Ошибка загрузки: та же мягкая заглушка вместо «битой» иконки.
+                error = { placeholder() },
             )
         }
 
@@ -380,7 +423,7 @@ fun SlideshowScreen(
                 Text(
                     text = stringResource(
                         R.string.slideshow_counter,
-                        (state.order.getOrNull(state.position) ?: state.position) + 1,
+                        shownNumber,
                         state.total
                     ),
                     color = Color.White,
