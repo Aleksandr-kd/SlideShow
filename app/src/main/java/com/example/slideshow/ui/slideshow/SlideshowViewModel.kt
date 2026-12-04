@@ -37,7 +37,7 @@ data class SlideshowUiState(
     val speedMs: Long = 3000L,
     val playOrder: PlayOrder = PlayOrder.SEQUENTIAL,
     val transition: TransitionMode = TransitionMode.CROSSFADE,
-    val transitionSpeed: TransitionSpeed = TransitionSpeed.FAST,
+    val transitionSpeed: TransitionSpeed = TransitionSpeed.SLOW,
     val playing: Boolean = true,
     val music: MusicConfig = MusicConfig()
 ) {

@@ -40,7 +40,7 @@ data class Settings(
     val playOrder: PlayOrder = PlayOrder.SEQUENTIAL,
     val theme: ThemeMode = ThemeMode.SYSTEM,
     val transition: TransitionMode = TransitionMode.CROSSFADE,
-    val transitionSpeed: TransitionSpeed = TransitionSpeed.FAST,
+    val transitionSpeed: TransitionSpeed = TransitionSpeed.SLOW,
     val startButtonPosition: StartButtonPosition = StartButtonPosition.CENTER
 )
 

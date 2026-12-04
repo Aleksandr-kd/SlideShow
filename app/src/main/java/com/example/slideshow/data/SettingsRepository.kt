@@ -212,7 +212,7 @@ class SettingsRepository(private val context: Context) {
         TransitionMode.entries.firstOrNull { it.name == value } ?: TransitionMode.CROSSFADE
 
     private fun parseTransitionSpeed(value: String?): TransitionSpeed =
-        TransitionSpeed.entries.firstOrNull { it.name == value } ?: TransitionSpeed.FAST
+        TransitionSpeed.entries.firstOrNull { it.name == value } ?: TransitionSpeed.SLOW
 
     private fun parseStartButtonPosition(value: String?): StartButtonPosition =
         StartButtonPosition.entries.firstOrNull { it.name == value } ?: StartButtonPosition.CENTER
