@@ -101,6 +101,8 @@ import androidx.compose.material3.windowsizeclass.calculateWindowSizeClass
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.graphics.Color
@@ -279,8 +281,7 @@ fun SelectionScreen(
                                     musicConfig = uiState.music,
                                     musicBusy = uiState.musicBusy,
                                     musicFailed = uiState.musicError != null,
-                                    onPickMusic = { showMusicSheet = true },
-                                    onClearMusic = { viewModel.clearMusic() }
+                                    onPickMusic = { showMusicSheet = true }
                                 )
                                 if (uiState.images.isNotEmpty()) {
                                     ManagePanel(
@@ -386,28 +387,19 @@ fun SelectionScreen(
             onDismissRequest = { showResumeDialog = false },
             title = { Text(stringResource(R.string.resume_title)) },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                // В горизонтали диалог низкий: контент прокручивается, а
+                // строку «Фоновая музыка: …» убрали — состояние музыки и так
+                // видно по переключателю, а место нужно под сами переключатели.
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                    modifier = Modifier.verticalScroll(rememberScrollState())
+                ) {
                     // Вопрос 1 — про продолжение показа (как и раньше).
                     Text(stringResource(R.string.resume_message))
                     // Вопрос 2 — про музыку. Показываем только если трек выбран,
                     // иначе не дёргаем пользователя лишним переключателем.
-                    val track = uiState.music.tracks.firstOrNull()
-                    val musicLabel = when {
-                        uiState.music.kind == MusicSourceKind.FOLDER && track != null ->
-                            pluralStringResource(
-                                R.plurals.resume_music_folder,
-                                uiState.music.tracks.size,
-                                uiState.music.tracks.size
-                            )
-                        track != null -> stringResource(R.string.resume_music_label, track.name)
-                        else -> null
-                    }
-                    if (musicLabel != null) {
+                    if (uiState.music.hasMusic) {
                         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                        Text(
-                            text = musicLabel,
-                            style = MaterialTheme.typography.bodyMedium
-                        )
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Switch(
                                 checked = dialogMusicEnabled,
@@ -465,6 +457,7 @@ fun SelectionScreen(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
                     .padding(horizontal = 20.dp)
                     .padding(bottom = 24.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
@@ -707,8 +700,7 @@ private fun PickerRow(
     musicConfig: MusicConfig,
     musicBusy: Boolean,
     musicFailed: Boolean,
-    onPickMusic: () -> Unit,
-    onClearMusic: () -> Unit
+    onPickMusic: () -> Unit
 ) {
     val galleryLabel = stringResource(R.string.selection_gallery)
     val galleryHint = stringResource(R.string.selection_gallery_hint)
@@ -940,22 +932,6 @@ private fun PickerRow(
                     failed = musicFailed,
                     modifier = Modifier.fillMaxSize()
                 )
-                if (musicConfig.hasMusic && !musicBusy) {
-                    IconButton(
-                        onClick = onClearMusic,
-                        // FE-M8: touch target 48 dp.
-                        modifier = Modifier
-                            .align(Alignment.TopEnd)
-                            .size(48.dp)
-                    ) {
-                        Icon(
-                            Icons.Filled.Close,
-                            contentDescription = stringResource(R.string.selection_music_clear),
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(16.dp)
-                        )
-                    }
-                }
             }
         }
     }
