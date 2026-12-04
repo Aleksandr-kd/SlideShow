@@ -224,10 +224,19 @@ class SelectionViewModel(
 
     // Музыка не имеет отношения к мьютексу фотографий: она меняет отдельный
     // DataStore-ключ и не может перетирать список изображений.
+    // L-06: runCatching глотает CancellationException и ломает отмену корутины.
+    private suspend fun <T> runMusic(block: suspend () -> T): Result<T> = try {
+        Result.success(block())
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        Result.failure(e)
+    }
+
     fun setMusicFile(uri: Uri) {
         viewModelScope.launch {
             _uiState.update { it.copy(musicBusy = true, musicError = null) }
-            runCatching { withContext(Dispatchers.IO) { musicRepository.setSingleTrack(uri) } }
+            runMusic { withContext(Dispatchers.IO) { musicRepository.setSingleTrack(uri) } }
                 .onFailure { e ->
                     _uiState.update {
                         it.copy(musicError = (e as? MusicException)?.failure ?: MusicFailure.UNKNOWN)
@@ -240,7 +249,7 @@ class SelectionViewModel(
     fun setMusicFolder(treeUri: Uri) {
         viewModelScope.launch {
             _uiState.update { it.copy(musicBusy = true, musicError = null) }
-            runCatching { withContext(Dispatchers.IO) { musicRepository.setFolder(treeUri) } }
+            runMusic { withContext(Dispatchers.IO) { musicRepository.setFolder(treeUri) } }
                 .onFailure { e ->
                     _uiState.update {
                         it.copy(musicError = (e as? MusicException)?.failure ?: MusicFailure.UNKNOWN)
@@ -252,7 +261,7 @@ class SelectionViewModel(
 
     fun clearMusic() {
         viewModelScope.launch {
-            runCatching { withContext(Dispatchers.IO) { musicRepository.clear() } }
+            runMusic { withContext(Dispatchers.IO) { musicRepository.clear() } }
         }
     }
 

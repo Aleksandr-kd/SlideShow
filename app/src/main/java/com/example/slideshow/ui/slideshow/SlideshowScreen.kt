@@ -73,6 +73,7 @@ import coil.request.ImageRequest
 import com.example.slideshow.R
 import com.example.slideshow.model.TransitionMode
 import kotlin.math.roundToInt
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
@@ -215,9 +216,14 @@ fun SlideshowScreen(
                     delay(300)
                     continue
                 }
-                val result = runCatching {
+                // L-06: отмену корутины пробрасываем, а не глотаем в runCatching.
+                val result = try {
                     imageLoader.execute(imageRequest(missing))
-                }.getOrNull()
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    null
+                }
                 val ok = result?.drawable != null
                 if (ok) {
                     viewModel.onFrameLoaded(missing)
