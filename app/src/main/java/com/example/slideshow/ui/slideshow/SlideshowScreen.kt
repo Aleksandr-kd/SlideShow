@@ -109,10 +109,14 @@ fun SlideshowScreen(
     }
     DisposableEffect(activity) {
         activity?.window?.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        // FE-M9: во время показа на экране личные фото — запрещаем скриншоты,
+        // запись экрана и thumbnail в Recents. Флаг снимается при выходе.
+        activity?.window?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         controller?.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
         controller?.hide(WindowInsetsCompat.Type.systemBars())
         onDispose {
             activity?.window?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+            activity?.window?.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
             controller?.show(WindowInsetsCompat.Type.systemBars())
             // Фиксируем снимок сессии и останавливаем музыку, когда экран закрывают.
             // Повторный вызов из onBack идемпотентен.
