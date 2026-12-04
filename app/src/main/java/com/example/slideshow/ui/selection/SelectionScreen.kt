@@ -216,8 +216,10 @@ fun SelectionScreen(
 
     // Системная кнопка «назад» на главном экране должна закрывать приложение.
     // Без этого NavHost перехватывает Back и Activity остаётся на белом экране.
-    BackHandler {
-        activity?.finish()
+    // L-03: если Activity недоступна, не регистрируем обработчик — пусть Back
+    // обрабатывает NavHost, а не проглатывается вхолостую.
+    if (activity != null) {
+        BackHandler { activity.finish() }
     }
 
     Scaffold(
