@@ -38,6 +38,15 @@ val myTrackerKey: String = rawTrackerKey.also {
 android {
     namespace = "com.example.slideshow"
     compileSdk = 35
+    ndkVersion = "28.2.13676358"
+
+    // Нативная прослойка к C API libheif для извлечения встроенной HEIC-миниатюры
+    // (app/src/main/cpp/heifthumb.c). Даёт быстрый первый декод плитки сетки.
+    externalNativeBuild {
+        cmake {
+            path = file("src/main/cpp/CMakeLists.txt")
+        }
+    }
 
     defaultConfig {
         applicationId = "com.example.slideshow"

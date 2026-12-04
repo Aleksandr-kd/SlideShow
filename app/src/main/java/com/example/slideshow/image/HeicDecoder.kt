@@ -68,6 +68,13 @@ private fun resultPixelBudget(): Long =
 /** Потолок длинной стороны, если Coil вообще не передал целевой размер. */
 private const val MAX_UNDEFINED_TARGET = 4096
 
+/**
+ * Максимальная сторона квадратного запроса, при которой отдаём встроенную
+ * HEIC-миниатюру вместо полного декода. Плитка сетки ≤ этого значения даже на
+ * самой плотной раскладке; слайд-шоу запрашивает размер экрана (не квадрат).
+ */
+private const val THUMB_SQUARE_MAX = 1024
+
 class HeicDecoder(
     private val source: ImageSource,
     private val options: Options,
@@ -169,6 +176,24 @@ class HeicDecoder(
         }
 
         val (outWidth, outHeight) = resolveOutputSize(srcWidth, srcHeight)
+
+        // Быстрый путь для плиток сетки: маленький квадратный запрос (так грузит
+        // только сетка выбора — .size(previewSizePx) ставит равные стороны).
+        // Берём встроенную HEIC-миниатюру 'thmb' вместо полного декода. Основной
+        // кадр в HEIC с телефона — grid из десятков HEVC-плиток (напр. 48×512²
+        // для 4032×3024), поэтому это единственный реальный способ ускорить
+        // первый проход без потери корректности цветов (декодирует тот же
+        // libheif). Полноэкранное слайд-шоу запрашивает пару (screenW, screenH),
+        // ширина != высота, и сюда не попадает.
+        if (isSmallSquareRequest()) {
+            val thumb = HeifThumbNative.decodeThumbnail(inputBytes)
+            if (thumb != null) {
+                return DecodeResult(
+                    BitmapDrawable(options.context.resources, thumb),
+                    isSampled = true,
+                )
+            }
+        }
 
         // Полноразмерный декод возможен только если битмап влезает в память.
         // Для 48/200 МП libheif не умеет сэмплировать — отдаём системному.
@@ -293,6 +318,18 @@ class HeicDecoder(
         } else {
             srcWidth to srcHeight
         }
+    }
+
+    /**
+     * Маленький квадратный запрос — сигнатура плитки сетки выбора: она грузит
+     * `.size(previewSizePx)`, то есть ширину = высоте. Слайд-шоу запрашивает
+     * пару (screenW, screenH), и на реальных экранах ширина != высота.
+     */
+    private fun isSmallSquareRequest(): Boolean {
+        val w = options.size.width
+        val h = options.size.height
+        return w is Dimension.Pixels && h is Dimension.Pixels &&
+            w.px == h.px && w.px <= THUMB_SQUARE_MAX
     }
 
     /**

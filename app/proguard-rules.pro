@@ -30,6 +30,12 @@
 -dontwarn com.aliyun.**
 -dontwarn com.aliyun.imm.**
 
+# Наша JNI-прослойка к libheif (HeifThumbNative): имя класса зашито в имени
+# нативной функции (Java_com_example_slideshow_image_HeifThumbNative_...).
+# Без keep R8 переименует класс и JNI-символ не найдётся — тихий откат на
+# полный декод. Поэтому имя и нативный метод фиксируем.
+-keep class com.example.slideshow.image.HeifThumbNative { *; }
+
 # MyTracker SDK
 -keep class com.my.tracker.** { *; }
 -dontwarn com.my.tracker.**
