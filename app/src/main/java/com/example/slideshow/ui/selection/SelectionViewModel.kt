@@ -119,7 +119,9 @@ class SelectionViewModel(
                 } catch (e: Exception) {
                     // Даже если валидация упала, не оставляем вечный спиннер:
                     // показываем пустой экран, как было до выноса в IO.
-                    Log.w("Selection", "Не удалось загрузить список изображений", e)
+                    // SEC-A7: без stack trace/сообщения провайдера — в них могут
+                    // быть URI и пути пользователя.
+                    Log.w("Selection", "Не удалось загрузить список изображений: ${e.javaClass.simpleName}")
                 } finally {
                     _uiState.update { it.copy(loading = false) }
                 }
@@ -161,7 +163,7 @@ class SelectionViewModel(
                 } catch (e: Exception) {
                     // Грант могли отозвать между выбором и чтением, провайдер —
                     // вернуть ошибку. Показываем диалог, а не роняем процесс.
-                    Log.w("Selection", "Не удалось добавить изображения", e)
+                    Log.w("Selection", "Не удалось добавить изображения: ${e.javaClass.simpleName}")
                     _uiState.update { it.copy(addError = true) }
                 } finally {
                     _uiState.update { it.copy(loading = false, loadingSource = null) }

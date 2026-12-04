@@ -185,3 +185,13 @@
   - [x] 32.1. `TransitionSpeed` сдвинут: `SLOW` = 2400 мс (вдвое медленнее прежнего «Медленно»), `MEDIUM` = 1200 мс (прежнее «Медленно»), `FAST` = 900 мс (прежняя «Средняя»)
   - [x] 32.2. Debug/release собраны, эмулятор по просьбе не запускался
 
+
+- [x] 33. Security-аудит 3 (фиксы по отчёту, без MyTracker и без SEC-A3):
+  - [x] 33.1. SEC-A2: `isTreeChild` проверяет структуру `tree/<id>/document/...`, persisted-грант обязателен для любого `content://` URI
+  - [x] 33.2. SEC-A7: логи `SelectionViewModel` больше не пишут throwable/URI провайдера, только класс исключения
+  - [x] 33.3. SEC-A12: `build-release.sh` вычисляет путь от скрипта, `apksigner` ищется в PATH/SDK и обязателен для успешной сборки
+  - [x] 33.4. bugfix: `rememberSaveable` для `Set<String>` заменён на `listSaver` (process death больше не роняет экран)
+  - [x] 33.5. bugfix: `onCleared` больше не отменяет `persistScope` сразу после `persistSession()` — последняя позиция гарантированно сохраняется
+  - [x] 33.6. bugfix: `HeicDecoder.Factory` матчит `.heic/.heif` по концу имени и MIME, а не по подстроке (`photo.heic.jpg` идёт как JPEG)
+  - [x] 33.7. Осознанно не применялись из-за риска регрессии/запрета: SEC-A1, SEC-A4, SEC-A5, SEC-A6, SEC-A8, SEC-A9, SEC-A10, SEC-A11, SEC-A3 (MyTracker не трогался)
+  - [x] 33.8. Debug и release собраны (`compileDebugKotlin`, `assembleDebug`, `assembleRelease`), эмулятор не запускался

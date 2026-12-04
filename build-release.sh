@@ -2,7 +2,9 @@
 # Slideshow - сборка подписанного release APK (R8 + shrink)
 set -e
 
-PROJ="/Users/aleks/Rustore/SlideShow-main"
+# SEC-A12: путь к проекту вычисляем от самого скрипта, а не хардкодом
+# домашнего каталога конкретного разработчика.
+PROJ="$(cd "$(dirname "$0")" && pwd)"
 APK="$PROJ/app/build/outputs/apk/release/app-release.apk"
 
 # GraalVM JDK ломает jlink в AGP; используем обычный OpenJDK 17 (Homebrew).
@@ -44,10 +46,28 @@ if [ ! -f "$APK" ]; then
     exit 1
 fi
 
-# Страховка: release-артефакт обязан быть подписан.
-if command -v apksigner >/dev/null 2>&1; then
-    apksigner verify "$APK" || { echo "ОШИБКА: APK не подписан."; exit 1; }
+# SEC-A12: проверка подписи ОБЯЗАТЕЛЬНА. apksigner ищем в PATH, затем в
+# Android SDK (build-tools). Отсутствие инструмента — ошибка, а не «пропуск»:
+# иначе можно отгрузить неподписанный APK.
+APKSIGNER="${APKSIGNER:-}"
+if [ -z "$APKSIGNER" ] && command -v apksigner >/dev/null 2>&1; then
+    APKSIGNER="$(command -v apksigner)"
 fi
+if [ -z "$APKSIGNER" ]; then
+    SDK_DIR="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
+    if [ -z "$SDK_DIR" ] && [ -f "$PROJ/local.properties" ]; then
+        SDK_DIR="$(sed -n 's/^sdk\.dir=//p' "$PROJ/local.properties" | head -1)"
+    fi
+    if [ -n "$SDK_DIR" ]; then
+        APKSIGNER="$(ls -1 "$SDK_DIR"/build-tools/*/apksigner 2>/dev/null | sort -V | tail -1)"
+    fi
+fi
+if [ -z "$APKSIGNER" ] || [ ! -x "$APKSIGNER" ]; then
+    echo "ОШИБКА: apksigner не найден (ни в PATH, ни в Android SDK build-tools)."
+    echo "Установи Android SDK build-tools или задай APKSIGNER=/path/to/apksigner."
+    exit 1
+fi
+"$APKSIGNER" verify --verbose "$APK" || { echo "ОШИБКА: APK не подписан."; exit 1; }
 
 echo ""
 echo "==> Release APK готов:"

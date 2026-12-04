@@ -458,9 +458,16 @@ class ImageRepository(private val context: Context) {
     }
 
     // Дети дерева имеют вид content://authority/tree/<id>/document/<path>.
+    // SEC-A2: проверяем структуру пути, а не подстроки: иначе любой URI вида
+    // content://evil/tree/x/document/y считался «доверенным ребёнком дерева».
     private fun isTreeChild(uri: Uri): Boolean {
-        val s = uri.toString()
-        return s.contains("/tree/") && s.contains("/document/")
+        if (uri.scheme != "content") return false
+        val segs = uri.pathSegments ?: return false
+        return segs.size >= 4 &&
+            segs[0] == "tree" &&
+            segs[1].isNotBlank() &&
+            segs[2] == "document" &&
+            segs.subList(3, segs.size).all { it.isNotBlank() }
     }
 
     // Ключ дерева — всё до первого /document/: children одного дерева обходят
@@ -558,13 +565,14 @@ class ImageRepository(private val context: Context) {
     // UI не пройдут) отбрасываем молча. Сегменты ".." запрещены: content-URI
     // с обходом каталога не должен доживать до ContentResolver.
     //
-    // Дети дерева могут жить на временном гранте (некоторые провайдеры/TV не
-    // дают persistable). Их не отбрасываем на этапе загрузки — доступ проверяет
-    // retainReadableUris(). Для одиночных content:// persisted-грант обязателен:
-    // иначе подменённый images.xml мог бы подсунуть произвольный URI.
+    // SEC-A2: persisted-грант обязателен для ЛЮБОГО content:// URI, включая
+    // детей tree. Исключение «ребёнок дерева валиден без гранта» позволяло
+    // подменённому images.xml подсунуть произвольный document-URI любого
+    // провайдера. Без persisted-гранта доступ всё равно теряется после
+    // перезапуска, поэтому retainReadableUris() такую запись удалил бы.
     private fun Uri.isValidUri(grants: List<Uri>): Boolean = when (scheme) {
         "content" -> pathSegments.none { it == ".." } &&
-            (isTreeChild(this) || hasPersistedReadGrant(this, grants))
+            hasPersistedReadGrant(this, grants)
         "file" -> isInternalCopy(this)
         else -> false
     }

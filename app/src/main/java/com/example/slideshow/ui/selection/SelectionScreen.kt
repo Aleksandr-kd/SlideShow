@@ -69,6 +69,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -170,7 +171,15 @@ fun SelectionScreen(
     ) { treeUri -> if (treeUri != null) viewModel.setMusicFolder(treeUri) }
 
     // Выбранные для удаления фото (Set из строковых URI, сохраняется при повороте).
-    var selectedUris by rememberSaveable { mutableStateOf(setOf<String>()) }
+    // SEC-A7/bugfix: Set не входит в Bundle-типы autoSaver и падал бы при
+    // восстановлении состояния после process death. Явный listSaver решает это.
+    val selectedUrisSaver = listSaver<Set<String>, String>(
+        save = { it.toList() },
+        restore = { it.toSet() }
+    )
+    var selectedUris by rememberSaveable(stateSaver = selectedUrisSaver) {
+        mutableStateOf(setOf<String>())
+    }
 
     // Диалог «Продолжить с того места / Начать заново» при повторном запуске
     // слайд-шоу с тем же набором фотографий.

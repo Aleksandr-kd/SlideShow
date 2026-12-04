@@ -326,13 +326,12 @@ class HeicDecoder(
             options: Options,
             imageLoader: ImageLoader,
         ): Decoder? {
-            val ln = result.source.fileOrNull()?.name
-                ?: result.mimeType
-                ?: ""
-            if (ln.lowercase(Locale.US).contains(".heic") ||
-                ln.lowercase(Locale.US).contains(".heif") ||
-                ln.lowercase(Locale.US).startsWith("image/heic") ||
-                ln.lowercase(Locale.US).startsWith("image/heif")
+            val name = result.source.fileOrNull()?.name?.lowercase(Locale.US).orEmpty()
+            val mime = result.mimeType?.lowercase(Locale.US).orEmpty()
+            // Матчим расширение целиком, а не подстроку: файл "photo.heic.jpg"
+            // — это JPEG и должен идти стандартным путём Coil.
+            if (name.endsWith(".heic") || name.endsWith(".heif") ||
+                mime.startsWith("image/heic") || mime.startsWith("image/heif")
             ) {
                 return HeicDecoder(result.source, options)
             }

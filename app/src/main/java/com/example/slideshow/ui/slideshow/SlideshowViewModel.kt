@@ -414,7 +414,10 @@ class SlideshowViewModel(
     override fun onCleared() {
         musicController.stop()
         persistSession()
-        persistScope.cancel()
+        // bugfix: cancel() сразу после launch() убивал корутину ДО входа в
+        // NonCancellable, если она ещё не успела стартовать на Dispatchers.IO.
+        // Тогда последняя позиция не сохранялась. Даём записи завершиться;
+        // scope без задач после onCleared не потребляет ресурсы.
         super.onCleared()
     }
 
