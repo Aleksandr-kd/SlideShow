@@ -118,15 +118,12 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.LayoutDirection
 import coil.compose.AsyncImage
-import coil.imageLoader
 import coil.request.CachePolicy
 import coil.request.ImageRequest
 import androidx.core.graphics.drawable.toBitmap
 import com.example.slideshow.SlideShowApplication
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import kotlin.math.roundToInt
 
 @OptIn(
@@ -207,34 +204,6 @@ fun SelectionScreen(
     // Тап по плитке музыки открывает выбор источника: один трек или папка.
     var showMusicSheet by rememberSaveable { mutableStateOf(false) }
 
-    // A2: прогреваем превью первых кадров набора в фоне, чтобы сетка
-    // наполнялась сразу, а не «по мере скролла». Работает поверх постоянного
-    // кэша (A1): повторный вход в папку вообще не декодирует.
-    val app = context.applicationContext as? SlideShowApplication
-    LaunchedEffect(uiState.images, previewSizePx) {
-        val cache = app?.thumbnailCache ?: return@LaunchedEffect
-        val loader = context.imageLoader
-        val warm = uiState.images.take(THUMB_PREFETCH_COUNT)
-        withContext(Dispatchers.IO) {
-            for (uri in warm) {
-                if (cache.peek(uri, previewSizePx) != null) continue
-                val req = ImageRequest.Builder(context)
-                    .data(uri)
-                    .memoryCacheKey("$uri#preview@$previewSizePx")
-                    .diskCacheKey(uri.toString())
-                    .size(previewSizePx)
-                    .build()
-                val result = runCatching { loader.execute(req) }.getOrNull() ?: continue
-                val drawable = result.drawable ?: continue
-                val bmp = drawable.toBitmap()
-                val software = if (bmp.config == android.graphics.Bitmap.Config.HARDWARE) {
-                    bmp.copy(android.graphics.Bitmap.Config.ARGB_8888, false)
-                } else bmp
-                runCatching { cache.put(uri, previewSizePx, software) }
-                delay(16)
-            }
-        }
-    }
 
     // При каждом возврате на этот экран (в т.ч. после выхода из слайд-шоу)
     // перечитываем сохранённую сессию — иначе canResume остаётся устаревшим
@@ -723,9 +692,6 @@ private val PICKER_COUNT_OFFSET_COMPACT = 33.dp
 // Радиус вдвое меньше прежнего (24 -> 12 dp) по просьбе пользователя.
 private val PICKER_TILE_SHAPE = RoundedCornerShape(12.dp)
 private val PICKER_TILE_ELEVATION = 3.dp
-
-// A2: сколько первых превью прогревать в фоне после обхода папки.
-private const val THUMB_PREFETCH_COUNT = 40
 
 @Composable
 private fun PickerRow(
