@@ -113,7 +113,9 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.LayoutDirection
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import kotlinx.coroutines.delay
@@ -327,10 +329,16 @@ fun SelectionScreen(
             }
 
             // Кнопка «Запустить» — компактная пилюля, позиция настраивается.
+            // L-10: LEFT/RIGHT — физические стороны; в RTL Start/End меняются
+            // местами, поэтому маппим явно, иначе «слева» уезжает вправо.
+            val layoutDirection = LocalLayoutDirection.current
+            val isRtl = layoutDirection == LayoutDirection.Rtl
             val startAlignment = when (uiState.startButtonPosition) {
-                StartButtonPosition.LEFT -> Alignment.BottomStart
+                StartButtonPosition.LEFT ->
+                    if (isRtl) Alignment.BottomEnd else Alignment.BottomStart
                 StartButtonPosition.CENTER -> Alignment.BottomCenter
-                StartButtonPosition.RIGHT -> Alignment.BottomEnd
+                StartButtonPosition.RIGHT ->
+                    if (isRtl) Alignment.BottomStart else Alignment.BottomEnd
             }
             Button(
                 onClick = {
