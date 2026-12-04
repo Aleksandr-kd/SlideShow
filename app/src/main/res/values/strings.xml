@@ -101,13 +101,6 @@
     <string name="resume_message">Начать показ заново или продолжить с того кадра, на котором вы остановились?</string>
     <string name="resume_continue">Продолжить</string>
     <string name="resume_restart">Начать заново</string>
-    <string name="resume_music_label">Фоновая музыка: %1$s</string>
-    <plurals name="resume_music_folder">
-        <item quantity="one">Фоновая музыка: папка · %1$d трек</item>
-        <item quantity="few">Фоновая музыка: папка · %1$d трека</item>
-        <item quantity="many">Фоновая музыка: папка · %1$d треков</item>
-        <item quantity="other">Фоновая музыка: папка · %1$d трека</item>
-    </plurals>
     <string name="resume_music_on">Играть во время показа</string>
     <string name="resume_music_off">Без музыки</string>
     <string name="resume_music_continue">Продолжить музыку</string>
