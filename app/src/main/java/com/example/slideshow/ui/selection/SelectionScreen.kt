@@ -788,19 +788,32 @@ private fun PickerRow(
 
         fun fitsColumn(tile: PickerTileSpec): Boolean {
             if (columnTextWidth <= 0.dp) return false
-            // Счётчик стоит рядом с названием и отнимает у него ширину.
-            val countReserve = if (tile.count != null) 30.dp else 0.dp
-            val labelWidth = (columnTextWidth - countReserve).coerceAtLeast(0.dp)
-            val labelLayout = measure(tile.label, typography.titleLarge, 2, labelWidth)
+            val labelLayout = measure(tile.label, typography.titleLarge, 2, columnTextWidth)
             val hintLayout = measure(tile.hint, typography.bodySmall, 2, columnTextWidth)
             if (labelLayout.hasVisualOverflow || hintLayout.hasVisualOverflow) return false
-            // Иконка сверху, под ней название (и счётчик), под ним подсказка.
+            // Иконка, название и подсказка стоят блоком по центру плитки.
             val contentHeight = with(density) { 30.dp.roundToPx() } +
                 with(density) { 8.dp.roundToPx() } +
                 labelLayout.size.height +
                 with(density) { 2.dp.roundToPx() } +
                 hintLayout.size.height
-            return contentHeight <= with(density) { (columnHeight - contentPadding * 2).roundToPx() }
+            val available = with(density) { (columnHeight - contentPadding * 2).roundToPx() }
+            if (contentHeight > available) return false
+            // Счётчик лежит внизу, под блоком: нижняя половина блока и число
+            // не должны пересечься.
+            if (tile.count != null) {
+                val countLayout = measure(
+                    tile.count.toString(),
+                    typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                    1,
+                    columnTextWidth
+                )
+                if (countLayout.hasVisualOverflow) return false
+                val bottomHalf = contentHeight / 2 + countLayout.size.height +
+                    with(density) { 2.dp.roundToPx() }
+                if (bottomHalf > available / 2) return false
+            }
+            return true
         }
 
         // Если подписи не влезают, иконки остаются, а число выбранных файлов
@@ -1391,16 +1404,16 @@ private fun PickerButtonContent(
             }
         }
         // Телефон/узкий экран: иконка сверху, под ней название источника,
-        // под названием — подсказка. Счётчик выбранных файлов стоит рядом с
-        // названием, чтобы подсказка была видна всегда.
-        PickerTileMode.Column -> Column(
-            modifier = Modifier.fillMaxSize(),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center
-        ) {
-            icon(30.dp)
-            Spacer(Modifier.height(8.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
+        // под названием — подсказка. Блок по центру плитки не двигается, а
+        // счётчик файлов лежит отдельным слоем внизу, между подсказкой и
+        // границей плитки.
+        PickerTileMode.Column -> Box(Modifier.fillMaxSize()) {
+            Column(
+                modifier = Modifier.align(Alignment.Center),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                icon(30.dp)
+                Spacer(Modifier.height(8.dp))
                 Text(
                     label,
                     style = MaterialTheme.typography.titleLarge,
@@ -1408,28 +1421,30 @@ private fun PickerButtonContent(
                     textAlign = TextAlign.Center,
                     overflow = TextOverflow.Clip
                 )
-                if (count != null) {
-                    Spacer(Modifier.width(6.dp))
-                    Text(
-                        text = count.toString(),
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.primary,
-                        maxLines = 1,
-                        softWrap = false,
-                        overflow = TextOverflow.Clip
-                    )
-                }
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    hint,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                    maxLines = 2,
+                    overflow = TextOverflow.Clip
+                )
             }
-            Spacer(Modifier.height(2.dp))
-            Text(
-                hint,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                textAlign = TextAlign.Center,
-                maxLines = 2,
-                overflow = TextOverflow.Clip
-            )
+            if (count != null) {
+                Text(
+                    text = count.toString(),
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .padding(bottom = 2.dp),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.primary,
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Clip
+                )
+            }
         }
     }
 }
