@@ -237,3 +237,10 @@
   - [x] 36.2. `PickerTileSpec.hasBadge`: замер `rowContentFits` учитывает отнятую бейджем ширину, `fitsColumn` — высоту 40 dp вместо 30 dp
   - [x] 36.3. В bottom sheet музыки добавлен пункт «Убрать музыку» (`music_pick_clear_hint`) как основной путь удаления
   - [x] 36.4. `assembleDebug` и `assembleRelease` собраны
+
+- [x] 37. Настройки и экран выбора: мелкие правки UX:
+  - [x] 37.1. Скорость перехода по умолчанию — «Медленно» (`TransitionSpeed.SLOW` в `Settings`, `SlideshowUiState` и `parseTransitionSpeed`); сохранённые настройки не перезаписываются
+  - [x] 37.2. `SpeedSlider(exactMatch)`: при значении вне пресетов 1/2/3/5/10 с кружок и заливка трека не рисуются, остаются только деления — больше нет двух разных значений на экране
+  - [x] 37.3. Плитка музыки: заголовок «Выбрать музыку», подсказка «Фоновая музыка»
+  - [x] 37.4. Плитки-источники получили мягкую тень 3 dp через `PICKER_TILE_SHAPE` / `PICKER_TILE_ELEVATION`
+  - [x] 37.5. `assembleDebug` и `assembleRelease` собраны
