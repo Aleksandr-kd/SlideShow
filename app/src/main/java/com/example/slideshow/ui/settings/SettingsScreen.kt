@@ -514,6 +514,14 @@ private fun SettingIcon(icon: ImageVector, active: Boolean) {
 // как в системных настройках Android. value — float-индекс выбранного значения.
 // Трек, точки и ползунок позиционируются по долям ширины (2i+1)/(2n), что совпадает
 // с центрами подписей значений под слайдером.
+private fun speedIndexFromX(x: Float, widthPx: Float, valueCount: Int): Float {
+    if (widthPx <= 0f || valueCount <= 1) return 0f
+    val step = valueCount - 1
+    val f = (x / widthPx).coerceIn(0f, 1f)
+    val i = (f * valueCount - 0.5f).roundToInt()
+    return i.toFloat().coerceIn(0f, step.toFloat())
+}
+
 @Composable
 private fun SpeedSlider(
     value: Float,
@@ -523,28 +531,26 @@ private fun SpeedSlider(
     modifier: Modifier = Modifier
 ) {
     val colors = MaterialTheme.colorScheme
+    // FE-H1: тап и драг — два независимых gesture-цикла. detectTapGestures
+    // внутри awaitEachGesture никогда не возвращает управление, поэтому второй
+    // детектор в том же pointerInput не регистрировался и драг не работал.
     BoxWithConstraints(
         modifier = modifier
             .height(40.dp)
             .pointerInput(valueCount) {
-                fun indexFromX(x: Float, widthPx: Float): Float {
-                    val step = valueCount - 1
-                    val f = (x / widthPx).coerceIn(0f, 1f)
-                    val i = (f * valueCount - 0.5f).roundToInt()
-                    return i.toFloat().coerceIn(0f, step.toFloat())
-                }
-
                 detectTapGestures { offset ->
-                    onValueChange(indexFromX(offset.x, size.width.toFloat()))
+                    onValueChange(speedIndexFromX(offset.x, size.width.toFloat(), valueCount))
                     onValueChangeFinished()
                 }
+            }
+            .pointerInput(valueCount) {
                 detectHorizontalDragGestures(
                     onDragStart = { offset ->
-                        onValueChange(indexFromX(offset.x, size.width.toFloat()))
+                        onValueChange(speedIndexFromX(offset.x, size.width.toFloat(), valueCount))
                     },
                     onHorizontalDrag = { change, _ ->
                         change.consume()
-                        onValueChange(indexFromX(change.position.x, size.width.toFloat()))
+                        onValueChange(speedIndexFromX(change.position.x, size.width.toFloat(), valueCount))
                     },
                     onDragEnd = { onValueChangeFinished() },
                     onDragCancel = { onValueChangeFinished() }
