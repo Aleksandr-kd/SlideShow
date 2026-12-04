@@ -164,7 +164,7 @@ fun SlideshowScreen(
             // снимая флаг готовности у ВСЕХ кадров — слайд-шоу застревало на первом.
             // Этот ключ используют и показ (SubcomposeAsyncImage), и prefetch,
             // поэтому сверка с кэшем точная.
-            .memoryCacheKey("$uri#full")
+            .memoryCacheKey("$uri#full@${screenW}x$screenH")
             .diskCacheKey(uri.toString())
             .build()
     }

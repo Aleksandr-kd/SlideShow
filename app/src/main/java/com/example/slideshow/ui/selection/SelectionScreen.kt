@@ -1374,7 +1374,7 @@ fun GridImage(
             // uri.toString(), и слайд-шоу могло получить из memory cache плитку
             // 110dp вместо кадра. Диск-кэш хранит закодированный оригинал, ему
             // общий ключ не мешает.
-            .memoryCacheKey("$uri#preview")
+            .memoryCacheKey("$uri#preview@$previewSizePx")
             .diskCacheKey(uri.toString())
             .size(previewSizePx)
             .build()

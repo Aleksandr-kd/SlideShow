@@ -509,14 +509,20 @@ class ImageRepository(private val context: Context) {
         releaseGrantsFor(current)
     }
 
-    // Ключи кэша: превью плитки и кадр слайд-шоу теперь РАЗНЫЕ («#preview» /
-    // «#full»), поэтому инвалидируем оба, иначе после удаления фото в памяти
-    // остаётся один из вариантов.
+    // FE-M3: ключи памяти теперь содержат размер декодирования
+    // («#preview@<px>», «#full@<w>x<h>»), поэтому точечно удалять нечего —
+    // убираем все варианты по префиксу uri.
     @OptIn(ExperimentalCoilApi::class)
     private fun invalidateImageCaches(uri: Uri) {
         val key = uri.toString()
-        listOf("$key#preview", "$key#full", key).forEach { cacheKey ->
-            runCatching { context.imageLoader.memoryCache?.remove(MemoryCache.Key(cacheKey)) }
+        val memoryCache = context.imageLoader.memoryCache
+        if (memoryCache != null) {
+            memoryCache.keys
+                .map { it.key }
+                .filter { it == key || it.startsWith("$key#") }
+                .forEach { cacheKey ->
+                    runCatching { memoryCache.remove(MemoryCache.Key(cacheKey)) }
+                }
         }
         runCatching { context.imageLoader.diskCache?.remove(key) }
     }
