@@ -1,5 +1,6 @@
 package com.example.slideshow.ui.settings
 
+import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.slideshow.data.SettingsRepository
@@ -9,6 +10,7 @@ import com.example.slideshow.model.StartButtonPosition
 import com.example.slideshow.model.ThemeMode
 import com.example.slideshow.model.TransitionMode
 import com.example.slideshow.model.TransitionSpeed
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.stateIn
@@ -21,27 +23,35 @@ class SettingsViewModel(
     val settings: StateFlow<Settings> = settingsRepository.settings
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), Settings())
 
-    fun setSpeed(speedMs: Long) {
-        viewModelScope.launch { settingsRepository.setSpeed(speedMs) }
+    // FE-M7: DataStore.edit может бросить IOException (диск заполнен, файл
+    // повреждён). Без перехвата это uncaught exception в viewModelScope и
+    // падение процесса.
+    private fun write(block: suspend () -> Unit) {
+        viewModelScope.launch {
+            try {
+                block()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w(TAG, "Не удалось сохранить настройку: ${e.javaClass.simpleName}")
+            }
+        }
     }
 
-    fun setPlayOrder(order: PlayOrder) {
-        viewModelScope.launch { settingsRepository.setPlayOrder(order) }
-    }
+    fun setSpeed(speedMs: Long) = write { settingsRepository.setSpeed(speedMs) }
 
-    fun setTheme(theme: ThemeMode) {
-        viewModelScope.launch { settingsRepository.setTheme(theme) }
-    }
+    fun setPlayOrder(order: PlayOrder) = write { settingsRepository.setPlayOrder(order) }
 
-    fun setTransition(transition: TransitionMode) {
-        viewModelScope.launch { settingsRepository.setTransition(transition) }
-    }
+    fun setTheme(theme: ThemeMode) = write { settingsRepository.setTheme(theme) }
 
-    fun setTransitionSpeed(speed: TransitionSpeed) {
-        viewModelScope.launch { settingsRepository.setTransitionSpeed(speed) }
-    }
+    fun setTransition(transition: TransitionMode) = write { settingsRepository.setTransition(transition) }
 
-    fun setStartButtonPosition(position: StartButtonPosition) {
-        viewModelScope.launch { settingsRepository.setStartButtonPosition(position) }
+    fun setTransitionSpeed(speed: TransitionSpeed) = write { settingsRepository.setTransitionSpeed(speed) }
+
+    fun setStartButtonPosition(position: StartButtonPosition) =
+        write { settingsRepository.setStartButtonPosition(position) }
+
+    private companion object {
+        const val TAG = "SettingsViewModel"
     }
 }

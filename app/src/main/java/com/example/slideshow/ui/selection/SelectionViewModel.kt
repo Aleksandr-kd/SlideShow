@@ -12,6 +12,7 @@ import com.example.slideshow.model.MusicException
 import com.example.slideshow.model.MusicFailure
 import com.example.slideshow.model.SlideshowSession
 import com.example.slideshow.model.StartButtonPosition
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -255,13 +256,22 @@ class SelectionViewModel(
         }
     }
 
-    fun setMusicEnabled(enabled: Boolean) {
-        viewModelScope.launch { settingsRepository.setMusicEnabled(enabled) }
+    // FE-M7: запись в DataStore не должна ронять процесс при IOException.
+    private fun write(block: suspend () -> Unit) {
+        viewModelScope.launch {
+            try {
+                block()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w("Selection", "Не удалось сохранить настройку: ${e.javaClass.simpleName}")
+            }
+        }
     }
 
-    fun setMusicShuffle(shuffle: Boolean) {
-        viewModelScope.launch { musicRepository.setShuffle(shuffle) }
-    }
+    fun setMusicEnabled(enabled: Boolean) = write { settingsRepository.setMusicEnabled(enabled) }
+
+    fun setMusicShuffle(shuffle: Boolean) = write { musicRepository.setShuffle(shuffle) }
 
     fun clearMusicError() {
         _uiState.update { it.copy(musicError = null) }
