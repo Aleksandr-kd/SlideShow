@@ -695,6 +695,10 @@ private const val LOADING_BORDER_SWEEP = 0.3f
 private val PICKER_COUNT_OFFSET_COMPACT = 33.dp
 private val PICKER_COUNT_OFFSET = 36.dp
 
+// Мягкая тень плиток: лёгкий отрыв от фона без «пластикового» вида.
+private val PICKER_TILE_SHAPE = RoundedCornerShape(24.dp)
+private val PICKER_TILE_ELEVATION = 3.dp
+
 @Composable
 private fun PickerRow(
     photoPicker: androidx.activity.result.ActivityResultLauncher<PickVisualMediaRequest>,
@@ -850,8 +854,14 @@ private fun PickerRow(
                         )
                     },
                     contentPadding = buttonPadding,
-                    modifier = Modifier.fillMaxSize(),
-                    shape = RoundedCornerShape(24.dp)
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .shadow(
+                            elevation = PICKER_TILE_ELEVATION,
+                            shape = PICKER_TILE_SHAPE,
+                            clip = false
+                        ),
+                    shape = PICKER_TILE_SHAPE
                 ) {
                     PickerButtonContent(
                         icon = { size ->
@@ -883,8 +893,14 @@ private fun PickerRow(
                 OutlinedButton(
                     onClick = { usbPicker.launch(null) },
                     contentPadding = buttonPadding,
-                    modifier = Modifier.fillMaxSize(),
-                    shape = RoundedCornerShape(24.dp)
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .shadow(
+                            elevation = PICKER_TILE_ELEVATION,
+                            shape = PICKER_TILE_SHAPE,
+                            clip = false
+                        ),
+                    shape = PICKER_TILE_SHAPE
                 ) {
                     PickerButtonContent(
                         icon = { size ->
@@ -939,8 +955,14 @@ private fun PickerRow(
                     onClick = onPickMusic,
                     enabled = !musicBusy,
                     contentPadding = buttonPadding,
-                    modifier = Modifier.fillMaxSize(),
-                    shape = RoundedCornerShape(24.dp)
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .shadow(
+                            elevation = PICKER_TILE_ELEVATION,
+                            shape = PICKER_TILE_SHAPE,
+                            clip = false
+                        ),
+                    shape = PICKER_TILE_SHAPE
                 ) {
                     MusicPickerContent(
                         label = musicLabel,
