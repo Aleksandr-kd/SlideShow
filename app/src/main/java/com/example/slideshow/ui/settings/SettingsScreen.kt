@@ -85,18 +85,18 @@ import androidx.compose.ui.unit.dp
 import com.example.slideshow.R
 import com.example.slideshow.data.SettingsRepository
 import com.example.slideshow.model.PlayOrder
+import com.example.slideshow.model.SpeedPolicy
 import com.example.slideshow.model.StartButtonPosition
 import com.example.slideshow.model.ThemeMode
 import com.example.slideshow.model.TransitionMode
 import com.example.slideshow.model.TransitionSpeed
 import kotlin.math.roundToInt
 
-// FE-M4: только значения, подписи — из resources (плюрализация и переводы).
-private val speedOptions = listOf(1_000L, 2_000L, 3_000L, 5_000L, 10_000L)
+// FE-M4/FE-M5: пресеты и границы — из SpeedPolicy, подписи — из resources.
+private val speedOptions = SpeedPolicy.PRESETS_MS
 
-// Индекс ближайшего пресета для произвольного сохранённого значения.
-private fun speedIndex(speedMs: Long): Int =
-    speedOptions.indices.minByOrNull { kotlin.math.abs(speedOptions[it] - speedMs) } ?: 0
+// Индекс ближайшего пресета для позиции ползунка.
+private fun speedIndex(speedMs: Long): Int = SpeedPolicy.presetIndex(speedMs)
 
 // Иконка перехода: по одной на каждый режим (без перехода / плавно / сдвиг / масштаб / флип).
 private fun transitionIcon(mode: TransitionMode): ImageVector = when (mode) {
@@ -157,8 +157,6 @@ fun SettingsScreen(
                 var speedInput by remember(settings.speedMs) {
                     mutableStateOf(((settings.speedMs / 1000L).coerceAtLeast(1)).toString())
                 }
-                val i = sliderIndex.roundToInt().coerceIn(0, speedOptions.lastIndex)
-                val selectedSpeed = speedOptions[i]
                 val displaySeconds = (settings.speedMs / 1000L).coerceIn(1L, 999L)
 
                 Row(
@@ -255,7 +253,9 @@ fun SettingsScreen(
                             ),
                             style = MaterialTheme.typography.labelMedium,
                             textAlign = TextAlign.Center,
-                            color = if (selectedSpeed == ms)
+                            // FE-M5: подсвечиваем пресет только если сохранено
+                            // ровно пресетное значение, а не «ближайшее» к нему.
+                            color = if (settings.speedMs == ms && SpeedPolicy.isPreset(ms))
                                 MaterialTheme.colorScheme.primary
                             else MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.weight(1f)

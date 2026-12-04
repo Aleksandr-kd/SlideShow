@@ -19,6 +19,7 @@ import com.example.slideshow.model.SlideshowSession
 import com.example.slideshow.model.StartButtonPosition
 import com.example.slideshow.model.ThemeMode
 import com.example.slideshow.model.TransitionMode
+import com.example.slideshow.model.SpeedPolicy
 import com.example.slideshow.model.TransitionSpeed
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
@@ -65,7 +66,7 @@ class SettingsRepository(private val context: Context) {
         .catch { e -> if (e is IOException) emit(emptyPreferences()) else throw e }
         .map { prefs ->
             Settings(
-                speedMs = (prefs[Keys.SPEED_MS] ?: 3000L).coerceIn(MIN_SPEED_MS, MAX_SPEED_MS),
+                speedMs = SpeedPolicy.coerce(prefs[Keys.SPEED_MS] ?: 3000L),
                 playOrder = parsePlayOrder(prefs[Keys.PLAY_ORDER]),
                 theme = parseTheme(prefs[Keys.THEME]),
                 transition = parseTransition(prefs[Keys.TRANSITION]),
@@ -178,7 +179,7 @@ class SettingsRepository(private val context: Context) {
     }
 
     suspend fun setSpeed(speedMs: Long) {
-        context.dataStore.edit { it[Keys.SPEED_MS] = speedMs.coerceIn(MIN_SPEED_MS, MAX_SPEED_MS) }
+        context.dataStore.edit { it[Keys.SPEED_MS] = SpeedPolicy.coerce(speedMs) }
     }
 
     suspend fun setPlayOrder(order: PlayOrder) {
@@ -217,8 +218,9 @@ class SettingsRepository(private val context: Context) {
         StartButtonPosition.entries.firstOrNull { it.name == value } ?: StartButtonPosition.CENTER
 
     companion object {
-        const val MIN_SPEED_MS = 1_000L
-        const val MAX_SPEED_MS = 999_000L
+        // FE-M5: границы живут в SpeedPolicy, здесь оставлены алиасы для совместимости.
+        const val MIN_SPEED_MS = SpeedPolicy.MIN_MS
+        const val MAX_SPEED_MS = SpeedPolicy.MAX_MS
     }
 
     // ---- Сессия слайд-шоу (для «продолжить с того места») ----
