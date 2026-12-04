@@ -201,12 +201,15 @@ fun SelectionScreen(
     // и диалог «Продолжить/Заново» не появляется.
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { viewModel.refreshResumeState() }
 
+    // FE-M11: O(n + m) вместо O(n·m) на main thread при большом выделении.
     val deleteSelected: () -> Unit = {
-        selectedUris.mapNotNull { savedKey ->
-            uiState.images.firstOrNull { it.toString() == savedKey }
-        }.let { viewModel.removeImages(it) }
+        val byKey = uiState.images.associateBy { it.toString() }
+        selectedUris.mapNotNull(byKey::get).let { viewModel.removeImages(it) }
         viewModel.clearSelection()
     }
+
+    // FE-M11: «Удалить всё» — деструктивное действие, спрашиваем подтверждение.
+    var confirmDeleteAll by remember { mutableStateOf(false) }
 
     val gridState = rememberLazyGridState()
 
@@ -281,10 +284,7 @@ fun SelectionScreen(
                                         totalCount = uiState.images.size,
                                         deleteSelected = deleteSelected,
                                         clearSelection = { viewModel.clearSelection() },
-                                        deleteAll = {
-                                            viewModel.clearAll()
-                                            viewModel.clearSelection()
-                                        },
+                                        deleteAll = { confirmDeleteAll = true },
                                         onViewSelected = { showSelectedSheet = true }
                                     )
                                 }
@@ -539,6 +539,26 @@ fun SelectionScreen(
             confirmButton = {
                 TextButton(onClick = { viewModel.clearAddError() }) {
                     Text(stringResource(R.string.action_ok))
+                }
+            }
+        )
+    }
+
+    if (confirmDeleteAll) {
+        AlertDialog(
+            onDismissRequest = { confirmDeleteAll = false },
+            title = { Text(stringResource(R.string.selection_delete_all)) },
+            text = { Text(stringResource(R.string.selection_delete_all_confirm)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmDeleteAll = false
+                    viewModel.clearAll()
+                    viewModel.clearSelection()
+                }) { Text(stringResource(R.string.action_delete)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmDeleteAll = false }) {
+                    Text(stringResource(R.string.action_cancel))
                 }
             }
         )

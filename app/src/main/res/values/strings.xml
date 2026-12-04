@@ -4,6 +4,8 @@
     <!-- Selection -->
     <string name="selection_title">Слайд на Всё</string>
     <string name="selection_delete_all">Удалить всё</string>
+    <string name="selection_delete_all_confirm">Удалить все фотографии из набора? Отменить это действие нельзя.</string>
+    <string name="action_cancel">Отмена</string>
     <string name="selection_delete_selected">Удалить выбранные</string>
     <string name="selection_clear_selection">Снять</string>
     <string name="selection_view_selected">Показать</string>
