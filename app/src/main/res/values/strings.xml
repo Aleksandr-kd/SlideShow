@@ -51,6 +51,12 @@
     <string name="settings_back">Назад</string>
     <string name="settings_speed">Время показа</string>
     <string name="settings_speed_edit">Ввести своё время</string>
+    <plurals name="settings_speed_seconds">
+        <item quantity="one">%1$d секунда</item>
+        <item quantity="few">%1$d секунды</item>
+        <item quantity="many">%1$d секунд</item>
+        <item quantity="other">%1$d секунды</item>
+    </plurals>
     <string name="settings_play_order">Порядок показа</string>
     <string name="settings_order_sequential">Последовательно</string>
     <string name="settings_order_shuffle">Перемешивание</string>

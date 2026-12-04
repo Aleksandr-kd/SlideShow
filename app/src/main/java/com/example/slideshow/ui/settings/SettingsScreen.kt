@@ -74,6 +74,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
@@ -90,17 +91,12 @@ import com.example.slideshow.model.TransitionMode
 import com.example.slideshow.model.TransitionSpeed
 import kotlin.math.roundToInt
 
-private val speedOptions = listOf(
-    1000L to "1 сек",
-    2000L to "2 сек",
-    3000L to "3 сек",
-    5000L to "5 сек",
-    10000L to "10 сек"
-)
+// FE-M4: только значения, подписи — из resources (плюрализация и переводы).
+private val speedOptions = listOf(1_000L, 2_000L, 3_000L, 5_000L, 10_000L)
 
 // Индекс ближайшего пресета для произвольного сохранённого значения.
 private fun speedIndex(speedMs: Long): Int =
-    speedOptions.indices.minByOrNull { kotlin.math.abs(speedOptions[it].first - speedMs) } ?: 0
+    speedOptions.indices.minByOrNull { kotlin.math.abs(speedOptions[it] - speedMs) } ?: 0
 
 // Иконка перехода: по одной на каждый режим (без перехода / плавно / сдвиг / масштаб / флип).
 private fun transitionIcon(mode: TransitionMode): ImageVector = when (mode) {
@@ -162,7 +158,7 @@ fun SettingsScreen(
                     mutableStateOf(((settings.speedMs / 1000L).coerceAtLeast(1)).toString())
                 }
                 val i = sliderIndex.roundToInt().coerceIn(0, speedOptions.lastIndex)
-                val selectedSpeed = speedOptions[i].first
+                val selectedSpeed = speedOptions[i]
                 val displaySeconds = (settings.speedMs / 1000L).coerceIn(1L, 999L)
 
                 Row(
@@ -222,7 +218,11 @@ fun SettingsScreen(
                                 )
                                 Spacer(Modifier.width(6.dp))
                                 Text(
-                                    text = "$displaySeconds сек",
+                                    text = pluralStringResource(
+                                        R.plurals.settings_speed_seconds,
+                                        displaySeconds.toInt(),
+                                        displaySeconds.toInt()
+                                    ),
                                     style = MaterialTheme.typography.labelLarge,
                                     fontWeight = FontWeight.Bold,
                                     color = MaterialTheme.colorScheme.onPrimary
@@ -236,7 +236,7 @@ fun SettingsScreen(
                     onValueChange = { sliderIndex = it },
                     onValueChangeFinished = {
                         val idx = sliderIndex.roundToInt().coerceIn(0, speedOptions.lastIndex)
-                        val ms = speedOptions[idx].first
+                        val ms = speedOptions[idx]
                         viewModel.setSpeed(ms)
                         speedInput = (ms / 1000L).toString()
                         editingSpeed = false
@@ -245,9 +245,14 @@ fun SettingsScreen(
                     modifier = Modifier.fillMaxWidth()
                 )
                 Row(modifier = Modifier.fillMaxWidth()) {
-                    speedOptions.forEach { (ms, label) ->
+                    speedOptions.forEach { ms ->
+                        val seconds = (ms / 1000L).toInt()
                         Text(
-                            text = label,
+                            text = pluralStringResource(
+                                R.plurals.settings_speed_seconds,
+                                seconds,
+                                seconds
+                            ),
                             style = MaterialTheme.typography.labelMedium,
                             textAlign = TextAlign.Center,
                             color = if (selectedSpeed == ms)
