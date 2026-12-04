@@ -343,26 +343,26 @@ fun SlideshowScreen(
                 }
             }
     ) {
-        // Нижний слой: предыдущий ГОТОВЫЙ кадр. При любом переходе фон — это
-        // фото, а не чёрный цвет: crossfade/zoom/сдвиг «проседают» к фону, и без
-        // подложки между сменами виден чёрный (это и есть баг «чёрный переход»).
-        // В AOSP SlideshowView это mPrevTexture под mCurrentTexture.
-        previous?.let { prev ->
-            AsyncImage(
-                model = imageRequest(prev),
-                contentDescription = null,
-                contentScale = ContentScale.Fit,
-                modifier = Modifier.fillMaxSize()
-            )
+        // Подложка нужна ТОЛЬКО для кроссфейда: у него сумма альф старого и нового
+        // меньше 1, и без подложки в середине перехода проседает чёрный. У сдвига,
+        // масштаба и флипа кадры сменяются без «дыр» (кроют экран), а статичная
+        // подложка там оставляла бы прошлый слайд на заднем плане — тот самый
+        // баг «старый слайд остаётся, пока новый приходит».
+        if (state.transition == TransitionMode.CROSSFADE) {
+            previous?.let { prev ->
+                AsyncImage(
+                    model = imageRequest(prev),
+                    contentDescription = null,
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier.fillMaxSize()
+                )
+            }
         }
 
-        // Переход обязан быть КОРОЧЕ интервала: иначе слайд-шоу превращается в
-        // непрерывный кроссфейд, который постоянно «проседает» к фону (при
-        // «Время показа» 1–2 с против перехода до 2.4 с это и выглядело как
-        // чёрный экран). Даём кадру постоять: переход ≤ половины интервала.
-        // В AOSP переход 1 с против показа 3 с.
-        val maxTransition = (state.speedMs / 2).toInt().coerceAtLeast(200)
-        val transitionDuration = minOf(state.transitionSpeed.durationMs, maxTransition)
+        // Длительность перехода — АБСОЛЮТНАЯ и НЕ зависит от «Времени показа»:
+        // «Медленно» всегда 1.6 с, «Средняя» 1.2 с, «Быстро» 0.8 с — и при 1 с,
+        // и при 100 с интервале.
+        val transitionDuration = state.transitionSpeed.durationMs
         AnimatedContent(
             targetState = shown,
             transitionSpec = {
