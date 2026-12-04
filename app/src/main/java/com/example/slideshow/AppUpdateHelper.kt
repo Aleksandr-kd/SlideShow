@@ -4,11 +4,19 @@ import android.app.Activity
 import android.content.Context
 import android.os.Build
 import android.util.Log
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import ru.rustore.sdk.appupdate.listener.InstallStateUpdateListener
 import ru.rustore.sdk.appupdate.manager.factory.RuStoreAppUpdateManagerFactory
 import ru.rustore.sdk.appupdate.model.AppUpdateOptions
@@ -42,17 +50,17 @@ fun AppUpdateHelper() {
 
     val updateManager = remember { RuStoreAppUpdateManagerFactory.create(context) }
 
+    // FE-M10: flow запускаем один раз за сохранённое состояние экрана, а не на
+    // каждую рекомпозицию/пересоздание Activity.
+    var updateFlowStarted by rememberSaveable { mutableStateOf(false) }
+    // FE-M10: установку не начинаем без явного согласия пользователя.
+    var showInstallDialog by remember { mutableStateOf(false) }
+
     DisposableEffect(updateManager) {
         val listener = InstallStateUpdateListener { installState ->
             when (installState.installStatus) {
                 InstallStatus.DOWNLOADING -> {}
-                InstallStatus.DOWNLOADED -> {
-                    updateManager.completeUpdate(
-                        AppUpdateOptions.Builder().appUpdateType(AppUpdateType.FLEXIBLE).build()
-                    ).addOnFailureListener { e ->
-                        Log.e(TAG, "completeUpdate error", e)
-                    }
-                }
+                InstallStatus.DOWNLOADED -> showInstallDialog = true
                 InstallStatus.FAILED -> {
                     Log.e(TAG, "Download failed: code=${installState.installErrorCode}")
                 }
@@ -63,11 +71,38 @@ fun AppUpdateHelper() {
         onDispose { updateManager.unregisterListener(listener) }
     }
 
+    if (showInstallDialog) {
+        AlertDialog(
+            onDismissRequest = { showInstallDialog = false },
+            title = { Text(stringResource(R.string.update_ready_title)) },
+            text = { Text(stringResource(R.string.update_ready_message)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    showInstallDialog = false
+                    updateManager.completeUpdate(
+                        AppUpdateOptions.Builder()
+                            .appUpdateType(AppUpdateType.FLEXIBLE)
+                            .build()
+                    ).addOnFailureListener { e ->
+                        Log.e(TAG, "completeUpdate error", e)
+                    }
+                }) { Text(stringResource(R.string.update_restart)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showInstallDialog = false }) {
+                    Text(stringResource(R.string.update_later))
+                }
+            }
+        )
+    }
+
     LaunchedEffect(Unit) {
+        if (updateFlowStarted) return@LaunchedEffect
         if (!isInstalledFromRuStore(context)) {
             Log.i(TAG, "Not a RuStore installation, in-app update disabled")
             return@LaunchedEffect
         }
+        updateFlowStarted = true
         updateManager.getAppUpdateInfo()
             .addOnSuccessListener { info ->
                 if (info.updateAvailability == UpdateAvailability.UPDATE_AVAILABLE) {

@@ -45,6 +45,10 @@
     <string name="selection_error_message">Часть файлов не удалось прочитать. Проверьте доступ к папке и попробуйте снова.</string>
     <string name="action_ok">Понятно</string>
     <string name="action_delete">Удалить</string>
+    <string name="update_ready_title">Обновление готово</string>
+    <string name="update_ready_message">Перезапустить приложение, чтобы применить обновление?</string>
+    <string name="update_restart">Перезапустить</string>
+    <string name="update_later">Позже</string>
     <string name="selection_select_photo">Выбрать фото</string>
     <string name="selection_deselect_photo">Снять выделение</string>
 
