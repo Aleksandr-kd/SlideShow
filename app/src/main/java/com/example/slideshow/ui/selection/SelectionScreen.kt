@@ -755,30 +755,36 @@ private fun PickerRow(
                 constraints = Constraints(maxWidth = with(density) { width.roundToPx() })
             )
 
-        // Высота содержимого строки при заданном наборе элементов: подпись
-        // обязательна, подсказка и число — по флагу/наличию.
+        // Высота содержимого строки: подпись обязательна, подсказка — по
+        // флагу. Счётчик лежит отдельным слоем внизу, поэтому в высоту блока не
+        // входит, но нижняя половина блока и число не должны пересечься.
         fun rowContentFits(tile: PickerTileSpec, showHint: Boolean): Boolean {
             val textWidth = rowTextWidth
             if (textWidth <= 0.dp) return false
             val labelLayout = measure(tile.label, rowLabelStyle, 1, textWidth)
             if (labelLayout.hasVisualOverflow) return false
-            var parts = 1
             var textHeight = labelLayout.size.height
             if (showHint) {
                 val hintLayout = measure(tile.hint, typography.bodySmall, 2, textWidth)
                 if (hintLayout.hasVisualOverflow) return false
                 textHeight += hintLayout.size.height
-                parts++
             }
-            if (tile.count != null) {
-                val countLayout = measure(tile.count.toString(), rowCountStyle, 1, textWidth)
-                if (countLayout.hasVisualOverflow) return false
-                textHeight += countLayout.size.height
-                parts++
-            }
-            textHeight += with(density) { (2.dp * (parts - 1)).roundToPx() }
             val contentHeight = maxOf(with(density) { rowIconSize.roundToPx() }, textHeight)
-            return contentHeight <= with(density) { (rowHeight - contentPadding * 2).roundToPx() }
+            val available = with(density) { (rowHeight - contentPadding * 2).roundToPx() }
+            if (contentHeight > available) return false
+            if (tile.count != null) {
+                val countLayout = measure(
+                    tile.count.toString(),
+                    rowCountStyle,
+                    1,
+                    rowTextWidth + rowIconSize + rowGap
+                )
+                if (countLayout.hasVisualOverflow) return false
+                val bottomHalf = contentHeight / 2 + countLayout.size.height +
+                    with(density) { 2.dp.roundToPx() }
+                if (bottomHalf > available / 2) return false
+            }
+            return true
         }
 
         // В горизонтальном режиме подсказку («Выбрать фото» и т.п.) оставляем,
@@ -1368,39 +1374,49 @@ private fun PickerButtonContent(
                 )
             }
         }
-        // Широкая плитка: иконка слева, подпись/подсказка справа. Число всегда
-        // видно; подсказка остаётся, только если весь текст влезает.
-        PickerTileMode.Row -> Row(verticalAlignment = Alignment.CenterVertically) {
-            icon(if (wideStyle) 38.dp else 30.dp)
-            Spacer(Modifier.width(if (wideStyle) 12.dp else 8.dp))
-            Column(modifier = Modifier.weight(1f)) {
+        // Широкая плитка: иконка слева, подпись/подсказка справа — блок по
+        // центру плитки и не двигается. Счётчик лежит отдельным слоем внизу
+        // (как в вертикальном режиме), поэтому текст не смещается вверх.
+        // Подсказка остаётся, только если весь текст влезает.
+        PickerTileMode.Row -> Box(Modifier.fillMaxSize()) {
+            Row(
+                modifier = Modifier.align(Alignment.Center),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                icon(if (wideStyle) 38.dp else 30.dp)
+                Spacer(Modifier.width(if (wideStyle) 12.dp else 8.dp))
+                Column {
+                    Text(
+                        label,
+                        style = if (wideStyle) MaterialTheme.typography.headlineSmall
+                                else MaterialTheme.typography.titleMedium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Clip
+                    )
+                    if (showRowHint || count == null) {
+                        Text(
+                            hint,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 2,
+                            overflow = TextOverflow.Clip
+                        )
+                    }
+                }
+            }
+            if (count != null) {
                 Text(
-                    label,
-                    style = if (wideStyle) MaterialTheme.typography.headlineSmall
-                            else MaterialTheme.typography.titleMedium,
+                    text = count.toString(),
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .padding(bottom = 2.dp),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.primary,
                     maxLines = 1,
+                    softWrap = false,
                     overflow = TextOverflow.Clip
                 )
-                if (showRowHint || count == null) {
-                    Text(
-                        hint,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 2,
-                        overflow = TextOverflow.Clip
-                    )
-                }
-                if (count != null) {
-                    Text(
-                        text = count.toString(),
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.primary,
-                        maxLines = 1,
-                        softWrap = false,
-                        overflow = TextOverflow.Clip
-                    )
-                }
             }
         }
         // Телефон/узкий экран: иконка сверху, под ней название источника,
