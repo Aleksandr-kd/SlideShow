@@ -280,3 +280,11 @@
   - [x] 43.1. `fitsColumn` измеряет название и подсказку в одну строку; при нехватке места все плитки переходят в IconOnly
   - [x] 43.2. Рендер Column: `maxLines = 1`, `softWrap = false` — «Галерея» больше не рвётся на две строки
   - [x] 43.3. `assembleDebug` и `assembleRelease` собраны; проверка — на стороне пользователя
+
+- [x] 44. Релиз 3.0 (versionCode 14): баг Redmi 8, версия, вычистка перед RuStore:
+  - [x] 44.1. Баг MIUI (Redmi 8): поле ручного ввода скорости «появлялось и исчезало» — убран авто-коммит по `onFocusChanged` (при открытии клавиатуры окно кратко теряет фокус); значение применяется по IME Done, слайдеру и при уходе с экрана
+  - [x] 44.2. Версия поднята: `versionCode = 14`, `versionName = "3.0"` (на проде 2.1)
+  - [x] 44.3. В release вырезаны вызовы `android.util.Log` (`-assumenosideeffects` в proguard-rules.pro); проверено — строк логов в release APK нет
+  - [x] 44.4. Удалены неиспользуемые строки `resume_music_label`, `resume_music_folder`; строка «Фоновая музыка: …» и крестик на плитке убраны ранее (блок 42)
+  - [x] 44.5. Аудит RuStore: permissions только INTERNET/ACCESS_NETWORK_STATE, нет debuggable/testOnly, allowBackup=false, cleartext запрещён, только MyTracker (без ANDROID_ID)
+  - [x] 44.6. `assembleDebug` и `assembleRelease` собраны; подписанный APK — через `build-release.sh`
