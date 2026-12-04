@@ -17,10 +17,10 @@
     <string name="selection_start_slideshow">Запустить</string>
     <string name="selection_loading">Загружается… %1$d фото</string>
     <string name="selection_loading_batch">Загружается…</string>
-    <string name="selection_gallery_hint">Выбрать фото</string>
-    <string name="selection_usb_hint">Выбрать папку</string>
-    <string name="selection_music">Фоновая музыка</string>
-    <string name="selection_music_hint">Выбрать музыку</string>
+    <string name="selection_gallery_hint">Фото с галереи</string>
+    <string name="selection_usb_hint">Фото с флэшки</string>
+    <string name="selection_music">Музыка</string>
+    <string name="selection_music_hint">Выбрать песню</string>
     <string name="selection_music_clear">Убрать музыку</string>
     <plurals name="selection_music_folder_count">
         <item quantity="one">Папка · %1$d трек</item>
