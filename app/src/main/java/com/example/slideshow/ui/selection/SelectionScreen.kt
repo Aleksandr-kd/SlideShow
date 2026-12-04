@@ -261,7 +261,7 @@ fun SelectionScreen(
                     ) {
                         Surface(
                             shape = RoundedCornerShape(24.dp),
-                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            color = MaterialTheme.colorScheme.surfaceContainerLow,
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Column(
@@ -691,7 +691,8 @@ private const val LOADING_BORDER_SWEEP = 0.3f
 private val PICKER_COUNT_OFFSET_COMPACT = 33.dp
 
 // Мягкая тень плиток: лёгкий отрыв от фона без «пластикового» вида.
-private val PICKER_TILE_SHAPE = RoundedCornerShape(24.dp)
+// Радиус вдвое меньше прежнего (24 -> 12 dp) по просьбе пользователя.
+private val PICKER_TILE_SHAPE = RoundedCornerShape(12.dp)
 private val PICKER_TILE_ELEVATION = 3.dp
 
 @Composable
@@ -820,13 +821,6 @@ private fun PickerRow(
         }
         val tileHeight = if (mode == PickerTileMode.Column) columnHeight else rowHeight
         val buttonPadding = PaddingValues(horizontal = contentPadding, vertical = contentPadding)
-        // Текст и иконки плитки берём из onSurface: в светлой теме это
-        // фиолетовый, в тёмной — «ночной» красный. Акценты (primary) остаются
-        // фиолетовыми.
-        val tileColors = ButtonDefaults.outlinedButtonColors(
-            containerColor = androidx.compose.ui.graphics.Color.Transparent,
-            contentColor = MaterialTheme.colorScheme.onSurface
-        )
 
         Row(
             modifier = Modifier
@@ -839,22 +833,13 @@ private fun PickerRow(
                     .weight(1f)
                     .fillMaxHeight()
             ) {
-                OutlinedButton(
+                PickerTile(
                     onClick = {
                         photoPicker.launch(
                             PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
                         )
                     },
-                    contentPadding = buttonPadding,
-                    colors = tileColors,
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .shadow(
-                            elevation = PICKER_TILE_ELEVATION,
-                            shape = PICKER_TILE_SHAPE,
-                            clip = false
-                        ),
-                    shape = PICKER_TILE_SHAPE
+                    contentPadding = buttonPadding
                 ) {
                     PickerButtonContent(
                         icon = { size ->
@@ -883,18 +868,9 @@ private fun PickerRow(
                     .weight(1f)
                     .fillMaxHeight()
             ) {
-                OutlinedButton(
+                PickerTile(
                     onClick = { usbPicker.launch(null) },
-                    contentPadding = buttonPadding,
-                    colors = tileColors,
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .shadow(
-                            elevation = PICKER_TILE_ELEVATION,
-                            shape = PICKER_TILE_SHAPE,
-                            clip = false
-                        ),
-                    shape = PICKER_TILE_SHAPE
+                    contentPadding = buttonPadding
                 ) {
                     PickerButtonContent(
                         icon = { size ->
@@ -926,19 +902,10 @@ private fun PickerRow(
                     .weight(1f)
                     .fillMaxHeight()
             ) {
-                OutlinedButton(
+                PickerTile(
                     onClick = onPickMusic,
-                    enabled = !musicBusy,
                     contentPadding = buttonPadding,
-                    colors = tileColors,
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .shadow(
-                            elevation = PICKER_TILE_ELEVATION,
-                            shape = PICKER_TILE_SHAPE,
-                            clip = false
-                        ),
-                    shape = PICKER_TILE_SHAPE
+                    enabled = !musicBusy
                 ) {
                     MusicPickerContent(
                         label = musicLabel,
@@ -976,6 +943,41 @@ private fun PickerRow(
 }
 
 /**
+ * Плитка-источник. Тень рисуется у [Surface] (shadowElevation) по скруглённому
+ * контуру, а не через Modifier.shadow на прозрачной кнопке: у той тень
+ * отрисовывалась прямоугольным силуэтом и давала «белый квадрат» с острыми
+ * углами. Внутри — прозрачная OutlinedButton, чтобы сохранить ripple и семантику.
+ */
+@Composable
+private fun PickerTile(
+    onClick: () -> Unit,
+    contentPadding: PaddingValues,
+    enabled: Boolean = true,
+    content: @Composable () -> Unit
+) {
+    Surface(
+        shape = PICKER_TILE_SHAPE,
+        color = MaterialTheme.colorScheme.surfaceContainerHighest,
+        shadowElevation = PICKER_TILE_ELEVATION,
+        modifier = Modifier.fillMaxSize()
+    ) {
+        OutlinedButton(
+            onClick = onClick,
+            enabled = enabled,
+            contentPadding = contentPadding,
+            colors = ButtonDefaults.outlinedButtonColors(
+                containerColor = Color.Transparent,
+                contentColor = MaterialTheme.colorScheme.onSurface
+            ),
+            shape = PICKER_TILE_SHAPE,
+            modifier = Modifier.fillMaxSize()
+        ) {
+            content()
+        }
+    }
+}
+
+/**
  * Контур загрузки вокруг плитки.
  *
  * Пока источник читается, по периметру бежит фиолетовый сегмент. Когда чтение
@@ -990,7 +992,7 @@ private fun SourceLoadingBorder(
     modifier: Modifier = Modifier,
     color: Color = MaterialTheme.colorScheme.primary,
     strokeWidth: Dp = 3.dp,
-    cornerRadius: Dp = 24.dp
+    cornerRadius: Dp = 12.dp
 ) {
     val head = remember { Animatable(0f) }
     val sweep = remember { Animatable(LOADING_BORDER_SWEEP) }
