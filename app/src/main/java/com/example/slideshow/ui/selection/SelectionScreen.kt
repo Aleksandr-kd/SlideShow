@@ -583,8 +583,9 @@ fun SelectionScreen(
                 onDismissRequest = { showSelectedSheet = false },
                 // На широких экранах (планшет) Material3 по умолчанию ограничивает
                 // sheet 640.dp — окно «Просмотреть выбранное» выходит узкой полосой.
-                // Растягиваем на всю ширину окна.
-                sheetMaxWidth = if (isWide) Dp.Infinity else Dp.Unspecified
+                // L-04: конкретная большая ширина вместо Dp.Infinity (риск
+                // некорректных constraints).
+                sheetMaxWidth = if (isWide) 840.dp else Dp.Unspecified
             ) {
                 Column(
                     modifier = Modifier
