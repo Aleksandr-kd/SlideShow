@@ -22,7 +22,10 @@ import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 
-class ImageRepository(private val context: Context) {
+class ImageRepository(
+    private val context: Context,
+    private val thumbnailCache: ThumbnailCache
+) {
 
     private val prefs = context.getSharedPreferences("images", Context.MODE_PRIVATE)
 
@@ -486,6 +489,8 @@ class ImageRepository(private val context: Context) {
         deleteInternalCopy(uri)
         // SEC-05: удалённое фото не должно оставаться в декодированных кэшах Coil.
         invalidateImageCaches(uri)
+        // A1: снимаем и постоянное превью, иначе плитка вернулась бы из кэша.
+        thumbnailCache.remove(uri)
         val remaining = getUris().filterNot { it == uri }
         saveUris(remaining)
         // L-01: отпускаем persisted-грант только когда он больше не нужен.
@@ -505,6 +510,8 @@ class ImageRepository(private val context: Context) {
         // слайд-шоу на диске (cacheDir/image_cache) и в памяти.
         context.imageLoader.memoryCache?.clear()
         context.imageLoader.diskCache?.clear()
+        // A1: постоянный кэш превью — тоже под ноль, иначе плитки вернутся.
+        thumbnailCache.clear()
         saveUris(emptyList())
         releaseGrantsFor(current)
     }

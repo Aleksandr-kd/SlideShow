@@ -118,8 +118,15 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.LayoutDirection
 import coil.compose.AsyncImage
+import coil.imageLoader
+import coil.request.CachePolicy
 import coil.request.ImageRequest
+import androidx.core.graphics.drawable.toBitmap
+import com.example.slideshow.SlideShowApplication
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlin.math.roundToInt
 
 @OptIn(
@@ -199,6 +206,35 @@ fun SelectionScreen(
 
     // Тап по плитке музыки открывает выбор источника: один трек или папка.
     var showMusicSheet by rememberSaveable { mutableStateOf(false) }
+
+    // A2: прогреваем превью первых кадров набора в фоне, чтобы сетка
+    // наполнялась сразу, а не «по мере скролла». Работает поверх постоянного
+    // кэша (A1): повторный вход в папку вообще не декодирует.
+    val app = context.applicationContext as? SlideShowApplication
+    LaunchedEffect(uiState.images, previewSizePx) {
+        val cache = app?.thumbnailCache ?: return@LaunchedEffect
+        val loader = context.imageLoader
+        val warm = uiState.images.take(THUMB_PREFETCH_COUNT)
+        withContext(Dispatchers.IO) {
+            for (uri in warm) {
+                if (cache.peek(uri, previewSizePx) != null) continue
+                val req = ImageRequest.Builder(context)
+                    .data(uri)
+                    .memoryCacheKey("$uri#preview@$previewSizePx")
+                    .diskCacheKey(uri.toString())
+                    .size(previewSizePx)
+                    .build()
+                val result = runCatching { loader.execute(req) }.getOrNull() ?: continue
+                val drawable = result.drawable ?: continue
+                val bmp = drawable.toBitmap()
+                val software = if (bmp.config == android.graphics.Bitmap.Config.HARDWARE) {
+                    bmp.copy(android.graphics.Bitmap.Config.ARGB_8888, false)
+                } else bmp
+                runCatching { cache.put(uri, previewSizePx, software) }
+                delay(16)
+            }
+        }
+    }
 
     // При каждом возврате на этот экран (в т.ч. после выхода из слайд-шоу)
     // перечитываем сохранённую сессию — иначе canResume остаётся устаревшим
@@ -687,6 +723,9 @@ private val PICKER_COUNT_OFFSET_COMPACT = 33.dp
 // Радиус вдвое меньше прежнего (24 -> 12 dp) по просьбе пользователя.
 private val PICKER_TILE_SHAPE = RoundedCornerShape(12.dp)
 private val PICKER_TILE_ELEVATION = 3.dp
+
+// A2: сколько первых превью прогревать в фоне после обхода папки.
+private const val THUMB_PREFETCH_COUNT = 40
 
 @Composable
 private fun PickerRow(
@@ -1458,20 +1497,31 @@ fun GridImage(
 ) {
     val shape = RoundedCornerShape(12.dp)
     val context = LocalContext.current
+    // A1: постоянный кэш превью. Если готовый маленький JPEG уже есть —
+    // грузим файл (без libheif), иначе грузим оригинал и сохраняем результат.
+    val thumbCache = (context.applicationContext as? SlideShowApplication)?.thumbnailCache
+    val cachedThumb = remember(uri, previewSizePx) { thumbCache?.peek(uri, previewSizePx) }
     // Даунскейл превью к размеру ячейки: Coil декодирует маленький bitmap
     // (сотни пикселей) вместо полного разрешения оригинала (миллионы).
-    val request = remember(uri, previewSizePx) {
-        ImageRequest.Builder(context)
-            .data(uri)
+    val request = remember(uri, previewSizePx, cachedThumb) {
+        val builder = ImageRequest.Builder(context)
+            .data(cachedThumb ?: uri)
             // SEC-05 + фикс коллизии: ключ памяти превью отделён от полноразмерного
             // кадра слайд-шоу («#preview» / «#full»). Раньше оба использовали
             // uri.toString(), и слайд-шоу могло получить из memory cache плитку
             // 110dp вместо кадра. Диск-кэш хранит закодированный оригинал, ему
             // общий ключ не мешает.
             .memoryCacheKey("$uri#preview@$previewSizePx")
-            .diskCacheKey(uri.toString())
             .size(previewSizePx)
-            .build()
+        if (cachedThumb != null) {
+            // Данные — наш маленький JPEG: в disk-кэш Coil его писать нельзя,
+            // иначе под ключом uri в полноразмерном кэше окажется 256 px и
+            // слайд-шоу получит мыльный кадр.
+            builder.diskCachePolicy(CachePolicy.DISABLED)
+        } else {
+            builder.diskCacheKey(uri.toString())
+        }
+        builder.build()
     }
     Box(
         modifier = Modifier
@@ -1495,7 +1545,26 @@ fun GridImage(
             modifier = Modifier
                 .fillMaxSize()
                 .clip(shape),
-            contentScale = ContentScale.Crop
+            contentScale = ContentScale.Crop,
+            onSuccess = { state ->
+                // Сохраняем превью, только если его ещё не было и если это
+                // результат декодирования оригинала (не чтение нашего файла).
+                if (cachedThumb == null && thumbCache != null) {
+                    val drawable = state.result.drawable
+                    val app = context.applicationContext as? SlideShowApplication
+                    app?.appScope?.launch {
+                        runCatching {
+                            // toBitmap() может вернуть HARDWARE-битмап, а его
+                            // нельзя сжать в JPEG — копируем в software.
+                            val bmp = drawable.toBitmap()
+                            val software = if (bmp.config == android.graphics.Bitmap.Config.HARDWARE) {
+                                bmp.copy(android.graphics.Bitmap.Config.ARGB_8888, false)
+                            } else bmp
+                            thumbCache.put(uri, previewSizePx, software)
+                        }
+                    }
+                }
+            }
         )
         if (selected) {
             // Фиолетовая рамка выбранного фото (как в галерее)

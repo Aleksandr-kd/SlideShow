@@ -12,6 +12,7 @@ import com.example.slideshow.audio.MusicController
 import com.example.slideshow.data.ImageRepository
 import com.example.slideshow.data.MusicRepository
 import com.example.slideshow.data.SettingsRepository
+import com.example.slideshow.data.ThumbnailCache
 import com.example.slideshow.image.HeicDecoder
 import com.my.tracker.MyTracker
 import kotlinx.coroutines.CoroutineScope
@@ -25,7 +26,9 @@ class SlideShowApplication : Application(), ImageLoaderFactory {
     val appScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     val settingsRepository: SettingsRepository by lazy { SettingsRepository(this) }
-    val imageRepository: ImageRepository by lazy { ImageRepository(this) }
+    // A1: постоянный кэш превью для сетки выбора (см. ThumbnailCache).
+    val thumbnailCache: ThumbnailCache by lazy { ThumbnailCache(this) }
+    val imageRepository: ImageRepository by lazy { ImageRepository(this, thumbnailCache) }
     val musicRepository: MusicRepository by lazy { MusicRepository(this, settingsRepository) }
     val musicController: MusicController by lazy { MusicController(this) }
 
