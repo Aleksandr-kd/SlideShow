@@ -141,7 +141,7 @@ fun SettingsScreen(
     // а не молча его терял.
     var editingSpeed by remember { mutableStateOf(false) }
     var speedInput by remember(settings.speedMs) {
-        mutableStateOf(((settings.speedMs / 1000L).coerceAtLeast(1)).toString())
+        mutableStateOf(((settings.speedMs / 1000L).coerceAtLeast(2)).toString())
     }
     // Баг Redmi 8 (MIUI): при открытии клавиатуры окно кратко теряет фокус,
     // onFocusChanged приходил с isFocused=false и закрывал поле сразу после
@@ -149,11 +149,13 @@ fun SettingsScreen(
     // значение применяется по IME Done, слайдеру и при уходе с экрана.
     val speedFocusRequester = remember { FocusRequester() }
     val focusManager = LocalFocusManager.current
-    val displaySeconds = (settings.speedMs / 1000L).coerceIn(1L, 999L)
+    val displaySeconds = (settings.speedMs / 1000L).coerceIn(2L, 999L)
 
     fun commitSpeed() {
+        // Минимум 2 с (и в ручном вводе): «1» → 2, «002» → 2. Ведущие нули
+        // нормализуются в sec.toString(). Больше максимума — тоже зажимаем.
         val sec = speedInput.toLongOrNull()
-            ?.coerceIn(1L, 999L)
+            ?.coerceIn(SpeedPolicy.MIN_MS / 1000L, 999L)
             ?: displaySeconds
         viewModel.setSpeed(sec * 1000L)
         speedInput = sec.toString()
