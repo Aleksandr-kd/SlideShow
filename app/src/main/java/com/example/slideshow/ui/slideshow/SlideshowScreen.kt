@@ -298,13 +298,20 @@ fun SlideshowScreen(
     var previous by remember { mutableStateOf<Uri?>(null) }
     LaunchedEffect(current, screenW, screenH) {
         val target = current
-        if (target == shown) return@LaunchedEffect
+        if (target == shown) {
+            viewModel.onFrameDisplayed(target)
+            return@LaunchedEffect
+        }
         val deadline = System.currentTimeMillis() + READY_TIMEOUT_MS
         while (System.currentTimeMillis() < deadline && !isCachedInMemory(target)) {
             delay(16)
         }
         previous = shown
         shown = target
+        // Сообщаем VM, что кадр реально показан: таймер ждёт именно этого и лишь
+        // потом переходит к следующему — без «забегания» вперёд (баг Redmi 8:
+        // показ замирал, потом перескакивал через много кадров).
+        viewModel.onFrameDisplayed(target)
     }
     // Номер кадра — от ФАКТИЧЕСКИ показанного (shown), а не от позиции таймера:
     // при отставании декода счётчик не убегает вперёд картинки.

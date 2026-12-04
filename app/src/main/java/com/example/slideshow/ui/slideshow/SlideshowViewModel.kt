@@ -29,6 +29,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicReference
 
 data class SlideshowUiState(
     val images: List<Uri> = emptyList(),
@@ -57,11 +58,9 @@ private fun advanceTotal(total: Int, position: Int, delta: Int): Int {
     return ((position + delta) % total + total) % total
 }
 
-// Сколько ждать загрузки следующего кадра, прежде чем всё равно перейти к нему.
-// Держим щедро (AOSP ждёт декод без таймаута): пока кадр не готов, на экране
-// остаётся предыдущий — чёрной вспышки нет. Таймаут нужен только чтобы битый
-// файл не заморозил показ; недоступные (в backoff) кадры не ждём вовсе.
-private const val WAIT_NEXT_FRAME_TIMEOUT_MS = 6000L
+// Аварийный потолок ожидания, пока UI подтвердит показ текущего кадра. В норме
+// не срабатывает: таймер ждёт фактического показа, а не готовности «в уме».
+private const val FRAME_SHOW_TIMEOUT_MS = 12_000L
 
 class SlideshowViewModel(
     private val imageRepository: ImageRepository,
@@ -84,6 +83,12 @@ class SlideshowViewModel(
     // Потокобезопасный (ConcurrentHashMap.newKeySet): onFrameLoaded вызывается
     // и с main (onSuccess у SubcomposeAsyncImage), и с Dispatchers.IO (prefetch).
     private val readyUris = ConcurrentHashMap.newKeySet<Uri>()
+
+    // Последний кадр, который UI подтвердил как показанный (`onFrameDisplayed`).
+    // Таймер держится за него, чтобы не уйти вперёд ещё не отрисованного кадра:
+    // иначе позиция «убегает», окно префетча гонится за ней, показ надолго
+    // замирает и кадры перескакивают (наблюдалось на Redmi 8 при медленном декоде).
+    private val displayedUri = AtomicReference<Uri?>(null)
 
     // Сколько неудачных попыток предзагрузки подряд уже было для кадра.
     private val retryAttempts = ConcurrentHashMap<Uri, Int>()
@@ -292,6 +297,12 @@ class SlideshowViewModel(
         retryCooldownUntil.remove(uri)
     }
 
+    // UI сообщает, что кадр реально отрисован на экране. Таймер использует это,
+    // чтобы не двигать позицию, пока текущий кадр ещё не показан.
+    fun onFrameDisplayed(uri: Uri) {
+        displayedUri.set(uri)
+    }
+
     // Кадр больше не считается «готовым»: вызывается из prefetch-цикла, когда
     // обнаруживает, что битмап кадра вытеснен из memory cache Coil (LRU). Без
     // этого readyUris «застревал» на true и таймер перескакивал реально пустые
@@ -452,27 +463,24 @@ class SlideshowViewModel(
                 val total = snapshot.total
                 if (total <= 0) break
 
-                // Ждём положенное время остановки на текущем кадре.
-                delay(speedMs)
-
-                val nextPos = (snapshot.position + 1) % total
-                val nextIdx = snapshot.order.getOrNull(nextPos)
-                val nextUri = if (nextIdx == null) null else snapshot.images.getOrNull(nextIdx)
-                // Строго последовательный переход: НЕ перескакиваем через неготовый
-                // следующий кадр к «ближайшему готовому» (это давало «перескок» фото —
-                // кадр пролетал, когда его флаг на миг снимали вытеснением из кэша).
-                // Вместо этого ждём загрузку следующего кадра (placeholder держит
-                // текущий кадр), но не вечно — битый кадр застревать не должен.
-                if (nextUri != null) {
-                    val deadline = System.currentTimeMillis() + WAIT_NEXT_FRAME_TIMEOUT_MS
-                    // Ждём готовности, но битый/недоступный кадр (в backoff) не
-                    // держим — иначе каждая «мёртвая» фотография вешала бы показ.
-                    while (System.currentTimeMillis() < deadline &&
-                        !readyUris.contains(nextUri) && shouldPreload(nextUri)) {
-                        delay(minOf(speedMs, 80))
+                // 1) Ждём, пока UI реально покажет ТЕКУЩИЙ кадр. Пока он не
+                // отрисован — позицию вперёд НЕ двигаем: иначе она «убегает»,
+                // окно префетча гонится за ней, показ надолго замирает и потом
+                // перескакивает через много кадров (Redmi 8, медленный декод HEIC).
+                // Потолок — аварийный, чтобы зависший UI не остановил показ навсегда.
+                val currentUri = snapshot.current
+                if (currentUri != null) {
+                    val shownDeadline = System.currentTimeMillis() + FRAME_SHOW_TIMEOUT_MS
+                    while (isActive && displayedUri.get() != currentUri &&
+                        System.currentTimeMillis() < shownDeadline) {
+                        delay(30)
                     }
                 }
 
+                // 2) Держим кадр положенное «Время показа».
+                delay(speedMs)
+
+                // 3) Следующий кадр — строго +1 (вперёд больше не скачет).
                 _uiState.update { state ->
                     if (state.total <= 0) return@update state
                     state.copy(position = (state.position + 1) % state.total)
