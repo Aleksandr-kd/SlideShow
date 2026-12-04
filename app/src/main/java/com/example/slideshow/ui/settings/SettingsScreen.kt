@@ -79,7 +79,6 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
-import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -221,6 +220,9 @@ fun SettingsScreen(
                                 commitSpeed()
                                 focusManager.clearFocus()
                             }),
+                            suffix = {
+                                Text(stringResource(R.string.settings_speed_unit))
+                            },
                             modifier = Modifier
                                 .width(160.dp)
                                 .focusRequester(speedFocusRequester)
@@ -250,9 +252,8 @@ fun SettingsScreen(
                                 )
                                 Spacer(Modifier.width(6.dp))
                                 Text(
-                                    text = pluralStringResource(
-                                        R.plurals.settings_speed_seconds,
-                                        displaySeconds.toInt(),
+                                    text = stringResource(
+                                        R.string.settings_speed_seconds,
                                         displaySeconds.toInt()
                                     ),
                                     style = MaterialTheme.typography.labelLarge,
@@ -280,9 +281,8 @@ fun SettingsScreen(
                     speedOptions.forEach { ms ->
                         val seconds = (ms / 1000L).toInt()
                         Text(
-                            text = pluralStringResource(
-                                R.plurals.settings_speed_seconds,
-                                seconds,
+                            text = stringResource(
+                                R.string.settings_speed_seconds,
                                 seconds
                             ),
                             style = MaterialTheme.typography.labelMedium,
