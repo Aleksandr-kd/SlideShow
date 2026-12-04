@@ -9,6 +9,9 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        // L-05: не принимаем касания, если поверх окна есть другой видимый слой
+        // (tapjacking). Иначе overlay мог нажать «Удалить всё» за пользователя.
+        window.decorView.filterTouchesWhenObscured = true
         setContent {
             SlideShowApp()
         }
