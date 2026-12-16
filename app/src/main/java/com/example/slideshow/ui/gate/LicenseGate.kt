@@ -20,6 +20,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -34,28 +35,43 @@ import com.example.slideshow.license.ClockGuard
 import com.example.slideshow.license.Grandfathering
 import com.example.slideshow.license.InstallInfo
 import com.example.slideshow.license.LicenseApi
+import com.example.slideshow.license.LicenseRepository
+import com.example.slideshow.license.LicenseState
 import com.example.slideshow.license.NetworkGate
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-private enum class GateOutcome { PASSED, NO_INTERNET, CLOCK_ROLLBACK }
-
-private enum class GateBlock { NO_INTERNET, CLOCK_ROLLBACK }
+private sealed interface GateBlock {
+    data object NoInternet : GateBlock
+    data object ClockRollback : GateBlock
+    data object TrialFailed : GateBlock
+    data class TrialWelcome(val untilMs: Long) : GateBlock
+}
 
 /**
- * Гейт первого запуска и защита от отката часов (блоки 56.3–56.5).
+ * Гейт первого запуска, защита от отката часов и старт триала
+ * (блоки 56.3–56.5, 58.1).
  *
- * - Grandfathered-пользователи проходят сразу: ни гейта, ни сверки часов.
+ * - Grandfathered-пользователи проходят сразу: ни гейта, ни сверки часов,
+ *   ни триала.
+ * - Pro-пользователи не запускают триал заново.
  * - Остальные при первом запуске должны получить реальный ответ `/ping`
  *   (флаг в DataStore, один раз); без сети показываем экран «Нужен интернет»
  *   с кнопкой «Повторить», приложение дальше не пускаем.
  * - Перед допуском и при каждом возврате в foreground проверяется откат часов;
  *   при откате > суток нужна сверка `/time`, без сети — экран «Проверьте дату».
+ * - Затем один раз вызывается `POST /trial/start`; при успехе показываем
+ *   экран «14 дней, все функции» с датой окончания (58.1).
  */
 @Composable
 fun LicenseGate(
     installInfo: InstallInfo,
     settingsRepository: SettingsRepository,
+    licenseRepository: LicenseRepository,
     licenseApi: LicenseApi,
     content: @Composable () -> Unit
 ) {
@@ -65,6 +81,7 @@ fun LicenseGate(
         return
     }
 
+    val scope = rememberCoroutineScope()
     // allowed=true, пока проверка не провалилась; при повторной проверке по
     // ON_RESUME контент не мигает экраном загрузки, если всё в порядке.
     var allowed by remember { mutableStateOf(false) }
@@ -75,43 +92,70 @@ fun LicenseGate(
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { resumeTick += 1 }
 
     LaunchedEffect(resumeTick, retry) {
-        val outcome = withContext(Dispatchers.IO) {
-            evaluateGate(settingsRepository, licenseApi)
+        val nextBlock = withContext(Dispatchers.IO) {
+            evaluateGate(settingsRepository, licenseRepository, licenseApi)
         }
-        when (outcome) {
-            GateOutcome.PASSED -> {
-                allowed = true
-                block = null
-            }
-            GateOutcome.NO_INTERNET -> {
-                block = GateBlock.NO_INTERNET
-            }
-            GateOutcome.CLOCK_ROLLBACK -> {
-                block = GateBlock.CLOCK_ROLLBACK
-            }
+        if (nextBlock == null) {
+            allowed = true
+            block = null
+        } else {
+            block = nextBlock
         }
     }
 
     if (allowed && block == null) {
         content()
     } else {
-        when (block) {
+        when (val current = block) {
             null -> GateStatusScreen(
                 title = stringResource(R.string.gate_checking),
                 message = null,
                 progress = true
             )
-            GateBlock.NO_INTERNET -> GateStatusScreen(
+            GateBlock.NoInternet -> GateStatusScreen(
                 title = stringResource(R.string.gate_no_internet_title),
                 message = stringResource(R.string.gate_no_internet_message),
                 progress = false,
-                onRetry = { block = null; retry += 1 }
+                onRetry = {
+                    block = null
+                    retry += 1
+                }
             )
-            GateBlock.CLOCK_ROLLBACK -> GateStatusScreen(
+            GateBlock.ClockRollback -> GateStatusScreen(
                 title = stringResource(R.string.gate_clock_title),
                 message = stringResource(R.string.gate_clock_message),
                 progress = false,
-                onRetry = { block = null; retry += 1 }
+                onRetry = {
+                    block = null
+                    retry += 1
+                }
+            )
+            GateBlock.TrialFailed -> GateStatusScreen(
+                title = stringResource(R.string.trial_failed_title),
+                message = stringResource(R.string.trial_failed_message),
+                progress = false,
+                onRetry = {
+                    block = null
+                    retry += 1
+                }
+            )
+            is GateBlock.TrialWelcome -> GateStatusScreen(
+                title = stringResource(R.string.trial_welcome_title),
+                message = stringResource(
+                    R.string.trial_welcome_message,
+                    formatDate(current.untilMs)
+                ),
+                progress = false,
+                buttonText = stringResource(R.string.trial_welcome_continue),
+                onRetry = {
+                    scope.launch {
+                        withContext(Dispatchers.IO) {
+                            settingsRepository.setTrialWelcomeShown()
+                        }
+                        allowed = true
+                        block = null
+                    }
+                }
             )
         }
     }
@@ -119,22 +163,39 @@ fun LicenseGate(
 
 private suspend fun evaluateGate(
     settingsRepository: SettingsRepository,
+    licenseRepository: LicenseRepository,
     licenseApi: LicenseApi
-): GateOutcome {
+): GateBlock? {
+    val current = licenseRepository.currentState()
+    if (current is LicenseState.Pro || current is LicenseState.Grandfathered) return null
+
     val clock = ClockGuard.ensureClockIsTrusted(settingsRepository, licenseApi)
-    if (clock == ClockGuard.Result.CLOCK_ROLLBACK) return GateOutcome.CLOCK_ROLLBACK
+    if (clock == ClockGuard.Result.CLOCK_ROLLBACK) return GateBlock.ClockRollback
+
     if (!settingsRepository.isNetworkGatePassed()) {
-        if (!NetworkGate.isReachable(licenseApi)) return GateOutcome.NO_INTERNET
+        if (!NetworkGate.isReachable(licenseApi)) return GateBlock.NoInternet
         settingsRepository.setNetworkGatePassed()
     }
-    return GateOutcome.PASSED
+
+    if (!licenseRepository.startTrialIfNeeded()) return GateBlock.TrialFailed
+    licenseRepository.refresh()
+    val trial = settingsRepository.getTrialInfo() ?: return null
+    val now = System.currentTimeMillis()
+    if (now < trial.until && !settingsRepository.isTrialWelcomeShown()) {
+        return GateBlock.TrialWelcome(trial.until)
+    }
+    return null
 }
+
+private fun formatDate(epochMs: Long): String =
+    SimpleDateFormat("dd.MM.yyyy", Locale("ru")).format(Date(epochMs))
 
 @Composable
 private fun GateStatusScreen(
     title: String,
     message: String?,
     progress: Boolean = false,
+    buttonText: String? = null,
     onRetry: (() -> Unit)? = null
 ) {
     Surface(
@@ -174,7 +235,7 @@ private fun GateStatusScreen(
                     onClick = onRetry,
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Text(stringResource(R.string.gate_retry))
+                    Text(buttonText ?: stringResource(R.string.gate_retry))
                 }
             }
         }

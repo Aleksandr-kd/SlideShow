@@ -48,6 +48,7 @@ class SlideShowApplication : Application(), ImageLoaderFactory {
             expectedPackage = packageName,
             expectedDev = DeviceIdentity.get(this),
             installInfo = installInfo,
+            licenseApi = licenseApi,
             scope = appScope
         )
     }

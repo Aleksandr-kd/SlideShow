@@ -18,6 +18,7 @@ import com.example.slideshow.model.Settings
 import com.example.slideshow.model.SlideshowSession
 import com.example.slideshow.model.StartButtonPosition
 import com.example.slideshow.model.ThemeMode
+import com.example.slideshow.model.TrialInfo
 import com.example.slideshow.model.TransitionMode
 import com.example.slideshow.model.SpeedPolicy
 import com.example.slideshow.model.TransitionSpeed
@@ -72,6 +73,14 @@ class SettingsRepository(private val context: Context) {
         // Первый запуск 3.2: реальный HTTPS-пинг сервера пройден один раз
         // (блок 56.3). Дальше интернет на старте не требуется.
         val NETWORK_GATE_PASSED = booleanPreferencesKey("network_gate_passed")
+
+        // Триал 14 дней (блок 58.1): даты приходят с сервера и кешируются.
+        val TRIAL_STARTED_AT = longPreferencesKey("trial_started_at")
+        val TRIAL_UNTIL = longPreferencesKey("trial_until")
+        // Экран «14 дней, все функции» показывается один раз.
+        val TRIAL_WELCOME_SHOWN = booleanPreferencesKey("trial_welcome_shown")
+        // Напоминания на 10-й и 14-й день (блок 58.2): 0 — нет, 1/2 — показано.
+        val TRIAL_REMINDER_STAGE = intPreferencesKey("trial_reminder_stage")
     }
 
     val settings: Flow<Settings> = context.dataStore.data
@@ -288,6 +297,59 @@ class SettingsRepository(private val context: Context) {
 
     suspend fun clearProLicense() {
         context.dataStore.edit { it.remove(Keys.PRO_LICENSE) }
+    }
+
+    /** Сохранённый токен лицензии (для синхронной проверки состояния). */
+    suspend fun getProLicense(): String? = try {
+        context.dataStore.data.first()[Keys.PRO_LICENSE]
+    } catch (e: Exception) {
+        null
+    }
+
+    // ---- Триал 14 дней (блоки 58.1, 58.2) ----
+
+    /** Даты триала из кеша; null — триал ещё не запускался. */
+    val trialInfo: Flow<TrialInfo?> = context.dataStore.data
+        .catch { e -> if (e is IOException) emit(emptyPreferences()) else throw e }
+        .map { prefs -> prefs.readTrial() }
+
+    suspend fun getTrialInfo(): TrialInfo? = try {
+        context.dataStore.data.first().readTrial()
+    } catch (e: Exception) {
+        null
+    }
+
+    suspend fun saveTrial(info: TrialInfo) {
+        context.dataStore.edit {
+            it[Keys.TRIAL_STARTED_AT] = info.startedAt
+            it[Keys.TRIAL_UNTIL] = info.until
+        }
+    }
+
+    suspend fun isTrialWelcomeShown(): Boolean = try {
+        context.dataStore.data.first()[Keys.TRIAL_WELCOME_SHOWN] ?: false
+    } catch (e: Exception) {
+        false
+    }
+
+    suspend fun setTrialWelcomeShown() {
+        context.dataStore.edit { it[Keys.TRIAL_WELCOME_SHOWN] = true }
+    }
+
+    suspend fun getTrialReminderStage(): Int = try {
+        context.dataStore.data.first()[Keys.TRIAL_REMINDER_STAGE] ?: 0
+    } catch (e: Exception) {
+        0
+    }
+
+    suspend fun setTrialReminderStage(stage: Int) {
+        context.dataStore.edit { it[Keys.TRIAL_REMINDER_STAGE] = stage }
+    }
+
+    private fun androidx.datastore.preferences.core.Preferences.readTrial(): TrialInfo? {
+        val startedAt = this[Keys.TRIAL_STARTED_AT] ?: 0L
+        val until = this[Keys.TRIAL_UNTIL] ?: 0L
+        return if (startedAt > 0L && until > startedAt) TrialInfo(startedAt, until) else null
     }
 
     // ---- Гейт первого запуска и защита часов (блок 56) ----

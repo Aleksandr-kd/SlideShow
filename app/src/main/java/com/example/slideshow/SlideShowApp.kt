@@ -45,6 +45,7 @@ fun SlideShowApp() {
         LicenseGate(
             installInfo = app.installInfo,
             settingsRepository = app.settingsRepository,
+            licenseRepository = app.licenseRepository,
             licenseApi = app.licenseApi
         ) {
             AppUpdateHelper()

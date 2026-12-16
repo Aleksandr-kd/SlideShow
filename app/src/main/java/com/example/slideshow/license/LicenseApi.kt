@@ -7,10 +7,13 @@ import java.io.InputStream
 import java.net.HttpURLConnection
 import java.net.URL
 
+/** Ответ `POST /trial/start`: даты старта и окончания триала. */
+data class TrialStartResult(val startedAt: Long, val until: Long)
+
 /**
- * Клиент служебных эндпоинтов сервера лицензий: `GET /ping` и `GET /time`.
+ * Клиент служебных эндпоинтов сервера лицензий: `GET /ping` и `POST /trial/start`.
  *
- * Требования блока 56.3/56.4:
+ * Требования блоков 56.3, 58.1:
  * - реальный HTTPS-запрос (никаких проверок только по NetworkCapabilities —
  *   captive portal не должен давать ложное «сеть есть»);
  * - таймаут 5 с, 2 попытки на запрос;
@@ -44,16 +47,43 @@ class LicenseApi(
         return null
     }
 
-    private fun request(path: String): JSONObject? {
+    /**
+     * `POST /trial/start` → даты триала. Запрос идемпотентен на сервере,
+     * поэтому безопасно повторяется при таймауте/обрыве.
+     */
+    fun startTrial(dev: String): TrialStartResult? {
+        val body = JSONObject().put("dev", dev).toString()
+        repeat(ATTEMPTS) { attempt ->
+            val response = request("/trial/start", method = "POST", body = body)
+            if (response != null && response.optBoolean("ok", false)) {
+                val startedAt = response.optLong("started_at", 0L)
+                val until = response.optLong("until", 0L)
+                if (startedAt > 0L && until > startedAt) {
+                    return TrialStartResult(startedAt, until)
+                }
+            }
+            if (attempt + 1 < ATTEMPTS) sleepBetweenAttempts()
+        }
+        return null
+    }
+
+    private fun request(path: String, method: String = "GET", body: String? = null): JSONObject? {
         var connection: HttpURLConnection? = null
         return try {
             connection = (URL(baseUrl + path).openConnection() as HttpURLConnection).apply {
-                requestMethod = "GET"
+                requestMethod = method
                 connectTimeout = timeoutMs
                 readTimeout = timeoutMs
                 instanceFollowRedirects = false
                 useCaches = false
                 setRequestProperty("Accept", "application/json")
+                if (body != null) {
+                    doOutput = true
+                    setRequestProperty("Content-Type", "application/json")
+                }
+            }
+            if (body != null) {
+                connection.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
             }
             if (connection.responseCode != HttpURLConnection.HTTP_OK) {
                 return null
