@@ -2,7 +2,7 @@
 
 const { jsonResponse, HttpError, method, pathOf } = require('./src/http');
 const { handleTrialStart } = require('./src/routes/trial');
-const { handleOrderCreate, handleOrderStatus } = require('./src/routes/orders');
+const { handleOrderCreate, handleOrderStatus, handleLicenseReissue } = require('./src/routes/orders');
 const { handleMockPay, handlePayReturn } = require('./src/routes/mock-pay');
 
 function normalizePath(event) {
@@ -30,6 +30,7 @@ const ROUTES = {
   'POST /trial/start': handleTrialStart,
   'POST /order': handleOrderCreate,
   'GET /status': handleOrderStatus,
+  'POST /license/reissue': handleLicenseReissue,
   'GET /mock/pay': handleMockPay,
   'GET /pay/return': handlePayReturn,
 };

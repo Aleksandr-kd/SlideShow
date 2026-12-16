@@ -215,9 +215,55 @@ async function handleOrderStatus(event) {
   });
 }
 
+/**
+ * POST /license/reissue — перевыдача лицензии на другой dev по oid или email.
+ * Лимит устройств (3) и кулдаун 24 ч проверяются атомарно в repo.allocateActivation.
+ */
+async function handleLicenseReissue(event) {
+  const body = parseBody(event);
+  const dev = requireDev(body.dev);
+  const hasOid = body.oid !== undefined && body.oid !== null && String(body.oid).trim() !== '';
+  const oidInput = hasOid ? requireOid(body.oid) : '';
+  const email = optionalEmail(body.email);
+  if (!oidInput && !email) throw new HttpError(400, 'oid_or_email_required');
+
+  let order = null;
+  if (oidInput) {
+    order = await repo.getOrder(oidInput);
+  } else {
+    order = await repo.findLatestOrderByEmail(email);
+  }
+  if (!order) throw new HttpError(404, 'order_not_found');
+  if (order.revoked) throw new HttpError(409, 'order_revoked');
+  if (order.status !== 'succeeded') throw new HttpError(409, 'order_not_paid');
+  if (!hasSigningKey()) throw new HttpError(503, 'signing_unavailable');
+
+  const now = Date.now();
+  const result = await repo.allocateActivation(order.oid, dev, now, {
+    limit: config.maxActivations,
+    cooldownMs: config.reissueCooldownMs,
+  });
+  if (!result.ok) {
+    if (result.reason === 'limit_reached') throw new HttpError(409, 'activation_limit_reached');
+    if (result.reason === 'cooldown') throw new HttpError(429, 'reissue_cooldown');
+    throw new HttpError(409, 'activation_failed');
+  }
+  const license = signLicense({ dev, oid: order.oid, iat: now });
+  return jsonResponse(200, {
+    ok: true,
+    oid: order.oid,
+    dev,
+    license,
+    plan: config.planPro,
+    iat: now,
+    restored: !result.existing,
+  });
+}
+
 module.exports = {
   handleOrderCreate,
   handleOrderStatus,
+  handleLicenseReissue,
   paymentReturnUrl,
   orderResponse,
 };
