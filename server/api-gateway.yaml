@@ -1,0 +1,105 @@
+openapi: 3.0.0
+info:
+  title: slideshow-api
+  version: 1.0.0
+paths:
+  /ping:
+    get:
+      x-yc-apigateway-integration:
+        type: cloud_functions
+        function_id: d4etq1okgcqgg4oejcut
+        tag: $latest
+        service_account_id: ajekdj0jrst2md9cgjrg
+      responses:
+        '200':
+          description: pong
+  /time:
+    get:
+      x-yc-apigateway-integration:
+        type: cloud_functions
+        function_id: d4etq1okgcqgg4oejcut
+        tag: $latest
+        service_account_id: ajekdj0jrst2md9cgjrg
+      responses:
+        '200':
+          description: server time
+  /health:
+    get:
+      x-yc-apigateway-integration:
+        type: cloud_functions
+        function_id: d4etq1okgcqgg4oejcut
+        tag: $latest
+        service_account_id: ajekdj0jrst2md9cgjrg
+      responses:
+        '200':
+          description: health
+  /trial/start:
+    post:
+      x-yc-apigateway-integration:
+        type: cloud_functions
+        function_id: d4etq1okgcqgg4oejcut
+        tag: $latest
+        service_account_id: ajekdj0jrst2md9cgjrg
+      responses:
+        '200':
+          description: trial
+  /order:
+    post:
+      x-yc-apigateway-integration:
+        type: cloud_functions
+        function_id: d4etq1okgcqgg4oejcut
+        tag: $latest
+        service_account_id: ajekdj0jrst2md9cgjrg
+      responses:
+        '200':
+          description: order
+  /status:
+    get:
+      x-yc-apigateway-integration:
+        type: cloud_functions
+        function_id: d4etq1okgcqgg4oejcut
+        tag: $latest
+        service_account_id: ajekdj0jrst2md9cgjrg
+      responses:
+        '200':
+          description: status
+  /license/reissue:
+    post:
+      x-yc-apigateway-integration:
+        type: cloud_functions
+        function_id: d4etq1okgcqgg4oejcut
+        tag: $latest
+        service_account_id: ajekdj0jrst2md9cgjrg
+      responses:
+        '200':
+          description: reissue
+  /promo:
+    post:
+      x-yc-apigateway-integration:
+        type: cloud_functions
+        function_id: d4etq1okgcqgg4oejcut
+        tag: $latest
+        service_account_id: ajekdj0jrst2md9cgjrg
+      responses:
+        '200':
+          description: promo
+  /mock/pay:
+    get:
+      x-yc-apigateway-integration:
+        type: cloud_functions
+        function_id: d4etq1okgcqgg4oejcut
+        tag: $latest
+        service_account_id: ajekdj0jrst2md9cgjrg
+      responses:
+        '200':
+          description: mock pay
+  /pay/return:
+    get:
+      x-yc-apigateway-integration:
+        type: cloud_functions
+        function_id: d4etq1okgcqgg4oejcut
+        tag: $latest
+        service_account_id: ajekdj0jrst2md9cgjrg
+      responses:
+        '200':
+          description: pay return

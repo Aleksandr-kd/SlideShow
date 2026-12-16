@@ -22,6 +22,55 @@ Yandex Cloud Functions (Node.js 22) + YDB Serverless. Эндпоинты: `/ping
 | `PRICE_KOP` | цена в копейках, по умолчанию `49900` (499 ₽) |
 | `RATE_LIMIT_DISABLED` | `1` только для локальных тестов |
 
+## Созданная инфраструктура (Yandex Cloud)
+
+- Каталог: `b1g7pkkqm17bfav9l39v`, cloud `b1gjpacq259gd47phvfp`, зона `ru-central1-a`.
+- Сервисный аккаунт функции: `ajekdj0jrst2md9cgjrg` (`slideshow-api-sa`), роли
+  `ydb.editor` на БД и `serverless.functions.invoker` на функцию.
+- YDB Serverless: `slideshow-orders` (`etnt0qbak4egdrs1tfsg`),
+  endpoint `grpcs://ydb.serverless.yandexcloud.net:2135`,
+  database `/ru-central1/b1gjpacq259gd47phvfp/etnt0qbak4egdrs1tfsg`.
+- Cloud Function: `slideshow-api` (`d4etq1okgcqgg4oejcut`), runtime `nodejs22`,
+  256 МБ, таймаут 10 с.
+- API Gateway: `slideshow-api-gw` (`d5dd8drp73goaok22o6t`), спецификация —
+  `server/api-gateway.yaml`.
+  **Базовый URL API:** `https://d5dd8drp73goaok22o6t.k1mxzkh0.apigw.yandexcloud.net`
+- Бакет для пакетов функции: `slideshow-api-pkg-b1g7pkkqm17bfav9l39v`
+  (объект `server-v2.zip`).
+- Локальный ключ сервисного аккаунта для скриптов (вне репозитория):
+  `~/.config/slideshow/yc-sa-key.json` (права 600).
+
+## Деплой новой версии функции
+
+```bash
+cd server
+zip -qr /tmp/slideshow-api.zip . -x 'node_modules/.cache/*' '*.log'
+~/yandex-cloud/bin/yc storage s3 cp /tmp/slideshow-api.zip \
+  s3://slideshow-api-pkg-b1g7pkkqm17bfav9l39v/server-v3.zip
+
+PRIV_B64="$(base64 < "$HOME/.config/slideshow/license/license_priv.pem" | tr -d '\n')"
+~/yandex-cloud/bin/yc serverless function version create \
+  --function-name slideshow-api --runtime nodejs22 --entrypoint index.handler \
+  --memory 256MB --execution-timeout 10s \
+  --package-bucket-name slideshow-api-pkg-b1g7pkkqm17bfav9l39v \
+  --package-object-name server-v3.zip \
+  --service-account-id ajekdj0jrst2md9cgjrg \
+  --environment YDB_ENDPOINT=grpcs://ydb.serverless.yandexcloud.net:2135 \
+  --environment YDB_DATABASE=/ru-central1/b1gjpacq259gd47phvfp/etnt0qbak4egdrs1tfsg \
+  --environment YDB_METADATA_CREDENTIALS=1 \
+  --environment LICENSE_PRIVATE_KEY_BASE64="$PRIV_B64" --environment LICENSE_KID=k1 \
+  --environment PAYMENT_PROVIDER=mock \
+  --environment PUBLIC_API_URL=https://d5dd8drp73goaok22o6t.k1mxzkh0.apigw.yandexcloud.net \
+  --environment APP_PACKAGE=com.example.slideshow > /tmp/deploy.log
+```
+
+> `yc serverless function version create` печатает `environment` в stdout. Не выводите
+> его в чат/логи: перенаправляйте вывод в файл и фильтруйте (секреты уже внутри версии).
+
+Для боевого ЮKassa: заменить `PAYMENT_PROVIDER` на `yookassa`, добавить
+`YOOKASSA_SHOP_ID` и `YOOKASSA_SECRET_KEY` в окружение версии функции.
+Обновить спецификацию API Gateway: `yc serverless api-gateway update slideshow-api-gw --spec server/api-gateway.yaml`.
+
 ## Локальные скрипты
 
 ```bash
@@ -31,7 +80,15 @@ export YDB_SERVICE_ACCOUNT_KEY_FILE_CREDENTIALS="$HOME/.config/slideshow/yc-sa-k
 
 node scripts/init-db.js          # создать таблицы (идемпотентно)
 node scripts/export-orders.js --out ~/orders.csv   # выгрузка для чеков НПД
+node scripts/create-promo.js --code RUSTORE2026 --max 20 --days 90
+API_URL=https://d5dd8drp73goaok22o6t.k1mxzkh0.apigw.yandexcloud.net \
+  SMOKE_PROMO_CODE=... node scripts/smoke-test.js
 ```
+
+Проверено на задеплоенном API (2026-12-16, `PAYMENT_PROVIDER=mock`): 23/23 проверок
+smoke-теста (trial, order/reuse, status pending→succeeded, подпись P-256, reissue,
+кулдаун, отмена, promo/идемпотентность/лимит, валидация). После прогона тестовые
+записи из YDB удалены, таблицы пересозданы пустыми.
 
 ## Безопасность и эксплуатация (57.7)
 
