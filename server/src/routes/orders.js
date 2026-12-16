@@ -83,7 +83,7 @@ async function handleOrderCreate(event) {
     const age = now - item.createdAt;
     if (item.status === 'mock_paid') {
       const existing = await repo.getOrder(item.oid);
-      if (existing && !existing.revoked) return orderResponse(existing);
+      if (existing && !existing.revoked) return jsonResponse(200, orderResponse(existing));
     }
     if (item.status === 'pending' && age >= 0 && age < config.orderReuseMs) {
       const existing = await repo.getOrder(item.oid);
@@ -93,7 +93,7 @@ async function handleOrderCreate(event) {
         await repo.updateOrder(existing);
       }
       const paid = await ensurePayment(existing, event);
-      if (paid.status === 'pending' || paid.status === 'mock_paid') return orderResponse(paid);
+      if (paid.status === 'pending' || paid.status === 'mock_paid') return jsonResponse(200, orderResponse(paid));
     }
   }
 
