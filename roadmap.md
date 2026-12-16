@@ -363,9 +363,9 @@
 - [ ] 56. Монетизация: grandfathering и сетевой гейт первого запуска:
   - [x] 56.1. `InstallInfo`: `firstInstallTime`, `BuildConfig.BUILD_TIME`, наличие данных предыдущей версии (`files/datastore/settings.preferences_pb` и/или `shared_prefs/images.xml`). Признак фиксируется один раз при первом запуске APK в `SharedPreferences("license_install")`, чтобы не подделать его, донастроив приложение со сбитыми часами
   - [x] 56.2. Константы окна релизов в BuildConfig: `FIRST_RELEASE_AT` = 05.09.2026 (1.3), `PAYWALL_RELEASE_AT` = дата релиза 3.2 (пока `0` → верхняя граница `BUILD_TIME`; заполнить в 62.3), `BUILD_TIME` = время последнего коммита (переопределяется `SLIDESHOW_BUILD_TIME`). Grandfathered = `firstInstallTime` в `[FIRST_RELEASE_AT, PAYWALL_RELEASE_AT ?: BUILD_TIME)` && `legacyDataPresent`. Исходная формула с `firstInstallTime >= Build.TIME` инвертирована (отсекала бы старых пользователей, у которых firstInstallTime раньше сборки 3.2) — верхняя граница строгая `<`
-  - [ ] 56.3. `NetworkGate` для не-grandfathered: реальный HTTPS-запрос к функции `/ping` (таймаут 5 с, 2 попытки), а не проверка `NetworkCapabilities` — иначе captive portal даст ложное «есть сеть». Экран «Для активации нужен интернет» + «Повторить»; приложение не запускается дальше
+  - [x] 56.3. `NetworkGate` для не-grandfathered: реальный HTTPS-запрос к функции `/ping` (таймаут 5 с, 2 попытки), а не проверка `NetworkCapabilities` — иначе captive portal даст ложное «есть сеть». Экран «Для активации нужен интернет» + «Повторить»; приложение не запускается дальше
   - [ ] 56.4. Защита от отката часов: `max_seen_wall_clock` в DataStore; если текущее время ушло назад больше чем на сутки — разовая сетевая сверка (`/time`), при недоступности сети — экран «проверьте дату на устройстве», показ не стартует
-  - [ ] 56.5. Grandfathered-пользователи не проходят ни гейт, ни сверку — приложение ведёт себя как сейчас, без баннеров и напоминаний
+  - [x] 56.5. Grandfathered-пользователи не проходят ни гейт, ни сверку — приложение ведёт себя как сейчас, без баннеров и напоминаний
 
 - [ ] 57. Монетизация: сервер выдачи лицензий (Yandex Cloud Functions + ЮKassa):
   - [x] 57.1. `POST /trial/start` — по `dev`, идемпотентно: первый вызов фиксирует дату старта, повторный возвращает `days_left` / `until`

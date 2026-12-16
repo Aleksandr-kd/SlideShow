@@ -45,6 +45,16 @@ val firstReleaseAtMs = 1788555600000L
 // Заполнить при релизе 3.2 (блок 62.3).
 val paywallReleaseAtMs = 0L
 
+// --- Монетизация: адрес сервера лицензий (блок 56.3) ---
+// По умолчанию — задеплоенный API Gateway (см. server/README.md). Переопределяется
+// SLIDESHOW_API_BASE_URL (например, для локального стенда). Только HTTPS:
+// network_security_config запрещает cleartext, а гейт/сверка часов должны
+// идти к настоящему серверу.
+val apiBaseUrl: String = (secretFrom("SLIDESHOW_API_BASE_URL")
+    ?: "https://d5dd8drp73goaok22o6t.k1mxzkh0.apigw.yandexcloud.net").trimEnd('/')
+require(apiBaseUrl.startsWith("https://")) { "SLIDESHOW_API_BASE_URL must start with https://" }
+require(!apiBaseUrl.contains('"')) { "SLIDESHOW_API_BASE_URL must not contain quotes" }
+
 // SEC-13: ключ трекера — только цифры. Значение не может вырваться из строкового
 // литерала сгенерированного BuildConfig.java (кавычки/слэши/переводы строк).
 val myTrackerPropertiesFile = rootProject.file("local.properties")
@@ -81,6 +91,7 @@ android {
         buildConfigField("long", "BUILD_TIME", "${buildTimeMs}L")
         buildConfigField("long", "FIRST_RELEASE_AT", "${firstReleaseAtMs}L")
         buildConfigField("long", "PAYWALL_RELEASE_AT", "${paywallReleaseAtMs}L")
+        buildConfigField("String", "API_BASE_URL", "\"$apiBaseUrl\"")
     }
 
     signingConfigs {

@@ -16,6 +16,7 @@ import com.example.slideshow.data.ThumbnailCache
 import com.example.slideshow.image.HeicDecoder
 import com.example.slideshow.license.DeviceIdentity
 import com.example.slideshow.license.InstallInfo
+import com.example.slideshow.license.LicenseApi
 import com.example.slideshow.license.LicenseRepository
 import com.example.slideshow.license.LicenseVerifier
 import com.my.tracker.MyTracker
@@ -38,6 +39,8 @@ class SlideShowApplication : Application(), ImageLoaderFactory {
     // Наличие данных старой версии фиксируется один раз при первом запуске
     // после обновления (см. InstallInfo) — трогаем в onCreate до любых записей.
     val installInfo: InstallInfo by lazy { InstallInfo.read(this) }
+    // Служебные запросы /ping и /time (гейт первого запуска и защита часов).
+    val licenseApi: LicenseApi by lazy { LicenseApi() }
     val licenseRepository: LicenseRepository by lazy {
         LicenseRepository(
             settingsRepository = settingsRepository,

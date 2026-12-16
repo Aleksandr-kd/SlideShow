@@ -13,6 +13,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.example.slideshow.model.Settings
+import com.example.slideshow.ui.gate.LicenseGate
 import com.example.slideshow.ui.theme.SlideShowTheme
 import com.example.slideshow.ui.selection.SelectionScreen
 import com.example.slideshow.ui.selection.SelectionViewModel
@@ -39,52 +40,60 @@ fun SlideShowApp() {
     val settings by app.settingsRepository.settings.collectAsStateWithLifecycle(initialValue = Settings())
 
     SlideShowTheme(themeMode = settings.theme) {
-        AppUpdateHelper()
-        NavHost(navController = navController, startDestination = Routes.SELECTION) {
-            composable(Routes.SELECTION) {
-                val vm: SelectionViewModel = viewModel(factory = factory)
-                SelectionScreen(
-                    viewModel = vm,
-                    onStartSlideshow = { resume, music, continueMusic ->
-                        navController.navigate(Routes.slideshow(resume, music, continueMusic)) {
-                            launchSingleTop = true
-                        }
-                    },
-                    onOpenSettings = { navController.navigate(Routes.SETTINGS) { launchSingleTop = true } }
-                )
-            }
-            composable(
-                route = Routes.SLIDESHOW,
-                arguments = listOf(
-                    navArgument("resume") { type = NavType.BoolType; defaultValue = false },
-                    navArgument("music") { type = NavType.BoolType; defaultValue = true },
-                    navArgument("continueMusic") { type = NavType.BoolType; defaultValue = false }
-                )
-            ) { entry ->
-                val resume = entry.arguments?.getBoolean("resume") ?: false
-                val music = entry.arguments?.getBoolean("music") ?: true
-                val continueMusic = entry.arguments?.getBoolean("continueMusic") ?: false
-                val vm: SlideshowViewModel = viewModel(factory = factory)
-                // Второй вопрос диалога запуска: решение про музыку применяем до старта.
-                LaunchedEffect(Unit) {
-                    vm.setMusicEnabledForSession(music)
-                    vm.startMusicSession(continueMusic)
-                    if (resume) vm.resumeFromLastSession()
+        // Блок 56: grandfathered проходят сразу; остальным — гейт первого
+        // запуска (/ping) и защита от отката часов (/time) до любого экрана.
+        LicenseGate(
+            installInfo = app.installInfo,
+            settingsRepository = app.settingsRepository,
+            licenseApi = app.licenseApi
+        ) {
+            AppUpdateHelper()
+            NavHost(navController = navController, startDestination = Routes.SELECTION) {
+                composable(Routes.SELECTION) {
+                    val vm: SelectionViewModel = viewModel(factory = factory)
+                    SelectionScreen(
+                        viewModel = vm,
+                        onStartSlideshow = { resume, music, continueMusic ->
+                            navController.navigate(Routes.slideshow(resume, music, continueMusic)) {
+                                launchSingleTop = true
+                            }
+                        },
+                        onOpenSettings = { navController.navigate(Routes.SETTINGS) { launchSingleTop = true } }
+                    )
                 }
-                SlideshowScreen(
-                    viewModel = vm,
-                    onBack = {
-                        vm.onExit()
-                        navController.popBackStack()
+                composable(
+                    route = Routes.SLIDESHOW,
+                    arguments = listOf(
+                        navArgument("resume") { type = NavType.BoolType; defaultValue = false },
+                        navArgument("music") { type = NavType.BoolType; defaultValue = true },
+                        navArgument("continueMusic") { type = NavType.BoolType; defaultValue = false }
+                    )
+                ) { entry ->
+                    val resume = entry.arguments?.getBoolean("resume") ?: false
+                    val music = entry.arguments?.getBoolean("music") ?: true
+                    val continueMusic = entry.arguments?.getBoolean("continueMusic") ?: false
+                    val vm: SlideshowViewModel = viewModel(factory = factory)
+                    // Второй вопрос диалога запуска: решение про музыку применяем до старта.
+                    LaunchedEffect(Unit) {
+                        vm.setMusicEnabledForSession(music)
+                        vm.startMusicSession(continueMusic)
+                        if (resume) vm.resumeFromLastSession()
                     }
-                )
-            }
-            composable(Routes.SETTINGS) {
-                val vm: SettingsViewModel = viewModel(factory = factory)
-                SettingsScreen(
-                    viewModel = vm,
-                    onBack = { navController.popBackStack() }
-                )
+                    SlideshowScreen(
+                        viewModel = vm,
+                        onBack = {
+                            vm.onExit()
+                            navController.popBackStack()
+                        }
+                    )
+                }
+                composable(Routes.SETTINGS) {
+                    val vm: SettingsViewModel = viewModel(factory = factory)
+                    SettingsScreen(
+                        viewModel = vm,
+                        onBack = { navController.popBackStack() }
+                    )
+                }
             }
         }
     }

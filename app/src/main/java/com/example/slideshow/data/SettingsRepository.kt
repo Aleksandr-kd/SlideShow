@@ -64,6 +64,9 @@ class SettingsRepository(private val context: Context) {
         // Подписанный токен лицензии Pro (см. пакет license). Источник истины —
         // подпись: при каждом старте перепроверяется LicenseRepository.
         val PRO_LICENSE = stringPreferencesKey("pro_license")
+        // Первый запуск 3.2: реальный HTTPS-пинг сервера пройден один раз
+        // (блок 56.3). Дальше интернет на старте не требуется.
+        val NETWORK_GATE_PASSED = booleanPreferencesKey("network_gate_passed")
     }
 
     val settings: Flow<Settings> = context.dataStore.data
@@ -280,5 +283,17 @@ class SettingsRepository(private val context: Context) {
 
     suspend fun clearProLicense() {
         context.dataStore.edit { it.remove(Keys.PRO_LICENSE) }
+    }
+
+    // ---- Гейт первого запуска (блок 56.3) ----
+
+    suspend fun isNetworkGatePassed(): Boolean = try {
+        context.dataStore.data.first()[Keys.NETWORK_GATE_PASSED] ?: false
+    } catch (e: Exception) {
+        false
+    }
+
+    suspend fun setNetworkGatePassed() {
+        context.dataStore.edit { it[Keys.NETWORK_GATE_PASSED] = true }
     }
 }

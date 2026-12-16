@@ -96,6 +96,12 @@
     <string name="slideshow_music_on">Включить музыку</string>
     <string name="slideshow_music_off">Выключить музыку</string>
 
+    <!-- License gate (блок 56.3) -->
+    <string name="gate_checking">Проверяю подключение…</string>
+    <string name="gate_no_internet_title">Для активации нужен интернет</string>
+    <string name="gate_no_internet_message">Подключитесь к сети и нажмите «Повторить».</string>
+    <string name="gate_retry">Повторить</string>
+
     <!-- Resume session -->
     <string name="resume_title">Продолжить слайд-шоу?</string>
     <string name="resume_message">Начать показ заново или продолжить с того кадра, на котором вы остановились?</string>
