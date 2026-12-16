@@ -82,15 +82,25 @@ async function collectRows(res) {
   return rows;
 }
 
+function snakeCaseKey(key) {
+  return key.replace(/([a-z0-9])([A-Z])/g, '$1_$2').toLowerCase();
+}
+
+/**
+ * Query Service ydb-sdk всегда отдаёт имена колонок в camelCase
+ * (snakeToCamelCaseConversion). В репозитории используется snake_case,
+ * поэтому нормализуем ключи обратно.
+ */
 function normalizeRow(row) {
   const out = {};
   for (const [key, value] of Object.entries(row || {})) {
+    const name = /[A-Z]/.test(key) ? snakeCaseKey(key) : key;
     if (value && typeof value === 'object' && typeof value.toNumber === 'function') {
-      out[key] = value.toNumber();
+      out[name] = value.toNumber();
     } else if (typeof value === 'bigint') {
-      out[key] = Number(value);
+      out[name] = Number(value);
     } else {
-      out[key] = value;
+      out[name] = value;
     }
   }
   return out;
