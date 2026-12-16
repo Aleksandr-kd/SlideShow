@@ -60,6 +60,10 @@ class SettingsRepository(private val context: Context) {
         val SLIDESHOW_POSITION = intPreferencesKey("slideshow_position")
         val SLIDESHOW_CURRENT_URI = stringPreferencesKey("slideshow_current_uri")
         val SLIDESHOW_TOTAL = intPreferencesKey("slideshow_total")
+
+        // Подписанный токен лицензии Pro (см. пакет license). Источник истины —
+        // подпись: при каждом старте перепроверяется LicenseRepository.
+        val PRO_LICENSE = stringPreferencesKey("pro_license")
     }
 
     val settings: Flow<Settings> = context.dataStore.data
@@ -261,5 +265,20 @@ class SettingsRepository(private val context: Context) {
             it.remove(Keys.SLIDESHOW_CURRENT_URI)
             it.remove(Keys.SLIDESHOW_TOTAL)
         }
+    }
+
+    // ---- Лицензия Pro ----
+
+    /** Сохранённый токен лицензии; null — лицензии нет. */
+    val proLicense: Flow<String?> = context.dataStore.data
+        .catch { e -> if (e is IOException) emit(emptyPreferences()) else throw e }
+        .map { it[Keys.PRO_LICENSE] }
+
+    suspend fun saveProLicense(raw: String) {
+        context.dataStore.edit { it[Keys.PRO_LICENSE] = raw }
+    }
+
+    suspend fun clearProLicense() {
+        context.dataStore.edit { it.remove(Keys.PRO_LICENSE) }
     }
 }
