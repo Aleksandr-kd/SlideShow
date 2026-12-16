@@ -17,6 +17,7 @@ rustoreAppUpdate = "6.0.0"
 myTracker = "3.3.2"
 libheif = "1.0.1"
 media3 = "1.5.1"
+browser = "1.8.0"
 
 [libraries]
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
@@ -42,6 +43,7 @@ rustore-appupdate = { group = "ru.rustore.sdk", name = "appupdate", version.ref 
 mytracker-sdk = { group = "com.my.tracker", name = "mytracker-sdk", version.ref = "myTracker" }
 libheif = { group = "com.aliyun", name = "libheif", version.ref = "libheif" }
 androidx-media3-exoplayer = { group = "androidx.media3", name = "media3-exoplayer", version.ref = "media3" }
+androidx-browser = { group = "androidx.browser", name = "browser", version.ref = "browser" }
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }

@@ -158,5 +158,6 @@ dependencies {
     implementation(libs.mytracker.sdk)
     implementation(libs.libheif)
     implementation(libs.androidx.media3.exoplayer)
+    implementation(libs.androidx.browser)
     debugImplementation(libs.androidx.ui.tooling)
 }

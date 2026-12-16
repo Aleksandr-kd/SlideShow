@@ -160,6 +160,7 @@
     <string name="pro_dev_code_hint">Он нужен поддержке для восстановления лицензии.</string>
     <string name="pro_order_created">Заказ № %1$s создан</string>
     <string name="pro_open_payment">Открыть оплату</string>
+    <string name="pro_checking">Проверяю оплату…</string>
     <string name="pro_error_network">Нет соединения с интернетом. Проверьте подключение и попробуйте снова.</string>
     <string name="pro_error_order">Не удалось создать заказ. Попробуйте позже.</string>
     <string name="pro_error_rate">Слишком много попыток. Попробуйте через некоторое время.</string>

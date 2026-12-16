@@ -1,7 +1,9 @@
 package com.example.slideshow.ui.pro
 
+import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import androidx.browser.customtabs.CustomTabsIntent
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -44,6 +46,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.slideshow.R
 import com.example.slideshow.license.LicenseState
@@ -65,13 +69,13 @@ fun ProScreen(
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
 
+    // Возврат из Custom Tabs: опрашиваем /status и активируем Pro без перезапуска.
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { viewModel.onResume() }
+
     LaunchedEffect(uiState.openPayUrl) {
         val url = uiState.openPayUrl ?: return@LaunchedEffect
-        val opened = runCatching {
-            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
-        }.isSuccess
-        viewModel.onPayUrlHandled()
-        if (!opened) viewModel.onOpenPaymentFailed()
+        val opened = openPaymentUrl(context, url)
+        viewModel.onPayUrlHandled(opened)
     }
 
     Scaffold(
@@ -111,6 +115,7 @@ fun ProScreen(
             uiState.pendingOrder?.let { order ->
                 PendingOrderCard(
                     order = order,
+                    polling = uiState.polling,
                     onOpen = viewModel::openPendingPayment
                 )
             }
@@ -302,6 +307,7 @@ private fun FeatureRow(text: String) {
 @Composable
 private fun PendingOrderCard(
     order: PendingOrder,
+    polling: Boolean,
     onOpen: () -> Unit
 ) {
     Surface(
@@ -318,8 +324,22 @@ private fun PendingOrderCard(
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.SemiBold
             )
+            if (polling) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(18.dp),
+                        strokeWidth = 2.dp
+                    )
+                    Spacer(Modifier.width(10.dp))
+                    Text(
+                        text = stringResource(R.string.pro_checking),
+                        style = MaterialTheme.typography.bodyMedium
+                    )
+                }
+            }
             OutlinedButton(
                 onClick = onOpen,
+                enabled = !polling,
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Text(stringResource(R.string.pro_open_payment))
@@ -342,3 +362,24 @@ private fun ProError.message(): String = stringResource(
 
 private fun formatDate(epochMs: Long): String =
     SimpleDateFormat("dd.MM.yyyy", Locale("ru")).format(Date(epochMs))
+
+/**
+ * Открывает страницу оплаты в Chrome Custom Tabs (`androidx.browser`).
+ * Если браузер с Custom Tabs недоступен — пробуем обычный ACTION_VIEW.
+ */
+private fun openPaymentUrl(context: Context, url: String): Boolean {
+    val uri = Uri.parse(url)
+    return try {
+        CustomTabsIntent.Builder()
+            .setShowTitle(true)
+            .build()
+            .launchUrl(context, uri)
+        true
+    } catch (e: Exception) {
+        runCatching {
+            context.startActivity(
+                Intent(Intent.ACTION_VIEW, uri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            )
+        }.isSuccess
+    }
+}

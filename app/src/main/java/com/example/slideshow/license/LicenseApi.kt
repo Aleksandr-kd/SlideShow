@@ -24,6 +24,14 @@ data class OrderCreated(
     val currency: String
 )
 
+/** Ответ `GET /status`: статус платежа и (при успехе) подписанная лицензия. */
+data class OrderStatusResult(
+    val oid: String,
+    val status: String,
+    val license: String?,
+    val issuedAt: Long
+)
+
 /**
  * Клиент API сервера лицензий: `GET /ping`, `GET /time`, `POST /trial/start`,
  * `POST /order` и далее статус/восстановление/промокод.
@@ -106,6 +114,30 @@ class LicenseApi(
             }
         }
     }
+
+    /**
+     * `GET /status?oid=` — ленивая проверка платежа. Сервер сам ходит в ЮKassa
+     * и при `succeeded` возвращает подписанную лицензию.
+     */
+    fun orderStatus(oid: String): ApiResult<OrderStatusResult> {
+        return requestApi("/status?oid=" + encodeQuery(oid)) { json ->
+            val status = json.optString("status", "")
+            if (status.isEmpty()) {
+                null
+            } else {
+                OrderStatusResult(
+                    oid = json.optString("oid", oid),
+                    status = status,
+                    license = json.optString("license", "").takeIf { it.isNotEmpty() },
+                    issuedAt = json.optLong("issued_at", 0L)
+                )
+            }
+        }
+    }
+
+    private fun encodeQuery(value: String): String = runCatching {
+        java.net.URLEncoder.encode(value, "UTF-8")
+    }.getOrDefault(value)
 
     private fun request(path: String, method: String = "GET", body: String? = null): JSONObject? {
         val result = execute(path, method, body) ?: return null

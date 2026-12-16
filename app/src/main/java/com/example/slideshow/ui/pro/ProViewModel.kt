@@ -1,19 +1,24 @@
 package com.example.slideshow.ui.pro
 
+import android.os.SystemClock
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.slideshow.license.ApiResult
+import com.example.slideshow.license.OrderStatusResult
 import com.example.slideshow.license.LicenseApi
 import com.example.slideshow.license.LicenseRepository
 import com.example.slideshow.license.LicenseState
 import com.example.slideshow.model.PendingOrder
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -36,6 +41,8 @@ data class ProUiState(
     val pendingOrder: PendingOrder? = null,
     // Ссылка, которую UI должен открыть в браузере/Custom Tabs.
     val openPayUrl: String? = null,
+    // Идёт опрос /status после возврата из оплаты.
+    val polling: Boolean = false,
     val error: ProError? = null
 )
 
@@ -53,6 +60,10 @@ class ProViewModel(
     private val _uiState = MutableStateFlow(ProUiState(devCode = devCode))
     val uiState: StateFlow<ProUiState> = _uiState.asStateFlow()
 
+    // Опрос /status запускается только после возврата из Custom Tabs (onResume).
+    private var waitingForReturn = false
+    private var pollingJob: Job? = null
+
     init {
         licenseRepository.refresh()
         licenseRepository.state
@@ -62,7 +73,7 @@ class ProViewModel(
 
     /** `POST /order` → сохранить заказ и открыть страницу оплаты. */
     fun startCheckout() {
-        if (_uiState.value.buying) return
+        if (_uiState.value.buying || _uiState.value.polling) return
         val pending = _uiState.value.pendingOrder
         if (pending != null && pending.payUrl.isNotEmpty()) {
             _uiState.update { it.copy(openPayUrl = pending.payUrl, error = null) }
@@ -103,17 +114,95 @@ class ProViewModel(
         }
     }
 
-    fun onPayUrlHandled() {
+    fun onPayUrlHandled(opened: Boolean) {
         _uiState.update { it.copy(openPayUrl = null) }
+        if (opened) {
+            // Ждём возврата в приложение (onResume) — тогда начинаем опрос.
+            waitingForReturn = true
+        } else {
+            _uiState.update { it.copy(error = ProError.GENERIC) }
+        }
     }
 
-    /** Не удалось открыть страницу оплаты (нет браузера). */
-    fun onOpenPaymentFailed() {
-        _uiState.update { it.copy(error = ProError.GENERIC) }
+    /**
+     * Вызывается при ON_RESUME экрана Pro (блок 59.2). Если пользователь
+     * вернулся из Custom Tabs после оплаты — опрашиваем /status каждые 2 с
+     * до 90 с. При успехе лицензия сохраняется, Pro включается без перезапуска.
+     */
+    fun onResume() {
+        if (!waitingForReturn) return
+        waitingForReturn = false
+        val pending = _uiState.value.pendingOrder ?: return
+        startPolling(pending.oid)
     }
 
     fun dismissError() {
         _uiState.update { it.copy(error = null) }
+    }
+
+    private fun startPolling(oid: String) {
+        if (pollingJob?.isActive == true) return
+        pollingJob = viewModelScope.launch {
+            _uiState.update { it.copy(polling = true, error = null) }
+            try {
+                val deadline = SystemClock.elapsedRealtime() + POLL_TIMEOUT_MS
+                while (isActive) {
+                    val result = withContext(Dispatchers.IO) { licenseApi.orderStatus(oid) }
+                    if (handleStatus(oid, result)) return@launch
+                    val left = deadline - SystemClock.elapsedRealtime()
+                    if (left <= 0L) break
+                    delay(minOf(POLL_INTERVAL_MS, left))
+                }
+            } finally {
+                _uiState.update { it.copy(polling = false) }
+            }
+        }
+    }
+
+    /** true — опрос нужно прекратить (успех, отмена или неустранимая ошибка). */
+    private suspend fun handleStatus(oid: String, result: ApiResult<OrderStatusResult>): Boolean {
+        when (result) {
+            is ApiResult.Ok -> when (result.value.status) {
+                "succeeded" -> {
+                    val raw = result.value.license
+                    if (raw != null && licenseRepository.saveLicense(raw) != null) {
+                        _uiState.update {
+                            it.copy(pendingOrder = null, polling = false, error = null)
+                        }
+                    } else {
+                        _uiState.update {
+                            it.copy(polling = false, error = ProError.LICENSE)
+                        }
+                    }
+                    return true
+                }
+                "canceled" -> {
+                    _uiState.update { it.copy(pendingOrder = null) }
+                    return true
+                }
+                else -> return false
+            }
+            is ApiResult.Failure -> {
+                // Сеть/5xx — продолжаем опрос до таймаута. 404/409/429 — нет смысла.
+                when (result.code) {
+                    null -> return false
+                    "order_not_found", "order_revoked" -> {
+                        _uiState.update { it.copy(error = ProError.ORDER_CREATE) }
+                        return true
+                    }
+                    "rate_limited" -> {
+                        _uiState.update { it.copy(error = ProError.RATE_LIMITED) }
+                        return true
+                    }
+                    else -> return result.code.startsWith("http_5")
+                }
+            }
+        }
+    }
+
+    override fun onCleared() {
+        pollingJob?.cancel()
+        super.onCleared()
     }
 
     private fun mapOrderError(code: String?): ProError = when (code) {
@@ -121,5 +210,10 @@ class ProViewModel(
         "rate_limited" -> ProError.RATE_LIMITED
         "payment_create_failed" -> ProError.PAYMENT
         else -> ProError.ORDER_CREATE
+    }
+
+    companion object {
+        const val POLL_INTERVAL_MS = 2_000L
+        const val POLL_TIMEOUT_MS = 90_000L
     }
 }
