@@ -8,9 +8,9 @@ import java.net.HttpURLConnection
 import java.net.URL
 
 /**
- * Клиент служебного эндпоинта сервера лицензий `GET /ping`.
+ * Клиент служебных эндпоинтов сервера лицензий: `GET /ping` и `GET /time`.
  *
- * Требования блока 56.3:
+ * Требования блока 56.3/56.4:
  * - реальный HTTPS-запрос (никаких проверок только по NetworkCapabilities —
  *   captive portal не должен давать ложное «сеть есть»);
  * - таймаут 5 с, 2 попытки на запрос;
@@ -31,6 +31,17 @@ class LicenseApi(
             if (attempt + 1 < ATTEMPTS) sleepBetweenAttempts()
         }
         return false
+    }
+
+    /** `GET /time` → серверное время (epoch ms) или null, если сервер недоступен. */
+    fun serverTime(): Long? {
+        repeat(ATTEMPTS) { attempt ->
+            val body = request("/time")
+            val now = body?.optLong("now", 0L) ?: 0L
+            if (now > 0L) return now
+            if (attempt + 1 < ATTEMPTS) sleepBetweenAttempts()
+        }
+        return null
     }
 
     private fun request(path: String): JSONObject? {

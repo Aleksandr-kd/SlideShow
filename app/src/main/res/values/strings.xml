@@ -96,10 +96,12 @@
     <string name="slideshow_music_on">Включить музыку</string>
     <string name="slideshow_music_off">Выключить музыку</string>
 
-    <!-- License gate (блок 56.3) -->
+    <!-- License gate (блок 56) -->
     <string name="gate_checking">Проверяю подключение…</string>
     <string name="gate_no_internet_title">Для активации нужен интернет</string>
     <string name="gate_no_internet_message">Подключитесь к сети и нажмите «Повторить».</string>
+    <string name="gate_clock_title">Проверьте дату на устройстве</string>
+    <string name="gate_clock_message">Дата на устройстве сбита. Установите правильные дату и время, затем нажмите «Повторить».</string>
     <string name="gate_retry">Повторить</string>
 
     <!-- Resume session -->

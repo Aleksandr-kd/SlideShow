@@ -30,6 +30,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import com.example.slideshow.R
 import com.example.slideshow.data.SettingsRepository
+import com.example.slideshow.license.ClockGuard
 import com.example.slideshow.license.Grandfathering
 import com.example.slideshow.license.InstallInfo
 import com.example.slideshow.license.LicenseApi
@@ -37,17 +38,19 @@ import com.example.slideshow.license.NetworkGate
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-private enum class GateOutcome { PASSED, NO_INTERNET }
+private enum class GateOutcome { PASSED, NO_INTERNET, CLOCK_ROLLBACK }
 
-private enum class GateBlock { NO_INTERNET }
+private enum class GateBlock { NO_INTERNET, CLOCK_ROLLBACK }
 
 /**
- * Гейт первого запуска (блоки 56.3, 56.5).
+ * Гейт первого запуска и защита от отката часов (блоки 56.3–56.5).
  *
- * - Grandfathered-пользователи проходят сразу, без гейта.
+ * - Grandfathered-пользователи проходят сразу: ни гейта, ни сверки часов.
  * - Остальные при первом запуске должны получить реальный ответ `/ping`
  *   (флаг в DataStore, один раз); без сети показываем экран «Нужен интернет»
  *   с кнопкой «Повторить», приложение дальше не пускаем.
+ * - Перед допуском и при каждом возврате в foreground проверяется откат часов;
+ *   при откате > суток нужна сверка `/time`, без сети — экран «Проверьте дату».
  */
 @Composable
 fun LicenseGate(
@@ -62,11 +65,16 @@ fun LicenseGate(
         return
     }
 
+    // allowed=true, пока проверка не провалилась; при повторной проверке по
+    // ON_RESUME контент не мигает экраном загрузки, если всё в порядке.
     var allowed by remember { mutableStateOf(false) }
     var block by remember { mutableStateOf<GateBlock?>(null) }
     var retry by remember { mutableIntStateOf(0) }
+    var resumeTick by remember { mutableIntStateOf(0) }
 
-    LaunchedEffect(retry) {
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { resumeTick += 1 }
+
+    LaunchedEffect(resumeTick, retry) {
         val outcome = withContext(Dispatchers.IO) {
             evaluateGate(settingsRepository, licenseApi)
         }
@@ -77,6 +85,9 @@ fun LicenseGate(
             }
             GateOutcome.NO_INTERNET -> {
                 block = GateBlock.NO_INTERNET
+            }
+            GateOutcome.CLOCK_ROLLBACK -> {
+                block = GateBlock.CLOCK_ROLLBACK
             }
         }
     }
@@ -94,10 +105,13 @@ fun LicenseGate(
                 title = stringResource(R.string.gate_no_internet_title),
                 message = stringResource(R.string.gate_no_internet_message),
                 progress = false,
-                onRetry = {
-                    block = null
-                    retry += 1
-                }
+                onRetry = { block = null; retry += 1 }
+            )
+            GateBlock.CLOCK_ROLLBACK -> GateStatusScreen(
+                title = stringResource(R.string.gate_clock_title),
+                message = stringResource(R.string.gate_clock_message),
+                progress = false,
+                onRetry = { block = null; retry += 1 }
             )
         }
     }
@@ -107,6 +121,8 @@ private suspend fun evaluateGate(
     settingsRepository: SettingsRepository,
     licenseApi: LicenseApi
 ): GateOutcome {
+    val clock = ClockGuard.ensureClockIsTrusted(settingsRepository, licenseApi)
+    if (clock == ClockGuard.Result.CLOCK_ROLLBACK) return GateOutcome.CLOCK_ROLLBACK
     if (!settingsRepository.isNetworkGatePassed()) {
         if (!NetworkGate.isReachable(licenseApi)) return GateOutcome.NO_INTERNET
         settingsRepository.setNetworkGatePassed()

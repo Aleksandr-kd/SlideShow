@@ -64,6 +64,11 @@ class SettingsRepository(private val context: Context) {
         // Подписанный токен лицензии Pro (см. пакет license). Источник истины —
         // подпись: при каждом старте перепроверяется LicenseRepository.
         val PRO_LICENSE = stringPreferencesKey("pro_license")
+
+        // Защита от отката часов (блок 56.4): максимальное виденное «настенное»
+        // время устройства. Хранится в DataStore, а не в отдельном SharedPreferences,
+        // чтобы сбрасывалось вместе с данными лицензии при переустановке.
+        val MAX_SEEN_WALL_CLOCK = longPreferencesKey("max_seen_wall_clock")
         // Первый запуск 3.2: реальный HTTPS-пинг сервера пройден один раз
         // (блок 56.3). Дальше интернет на старте не требуется.
         val NETWORK_GATE_PASSED = booleanPreferencesKey("network_gate_passed")
@@ -285,7 +290,18 @@ class SettingsRepository(private val context: Context) {
         context.dataStore.edit { it.remove(Keys.PRO_LICENSE) }
     }
 
-    // ---- Гейт первого запуска (блок 56.3) ----
+    // ---- Гейт первого запуска и защита часов (блок 56) ----
+
+    /** Максимальное виденное настенное время устройства (epoch ms); 0 — ещё не записано. */
+    suspend fun getMaxSeenWallClock(): Long = try {
+        context.dataStore.data.first()[Keys.MAX_SEEN_WALL_CLOCK] ?: 0L
+    } catch (e: Exception) {
+        0L
+    }
+
+    suspend fun setMaxSeenWallClock(epochMs: Long) {
+        context.dataStore.edit { it[Keys.MAX_SEEN_WALL_CLOCK] = epochMs }
+    }
 
     suspend fun isNetworkGatePassed(): Boolean = try {
         context.dataStore.data.first()[Keys.NETWORK_GATE_PASSED] ?: false
