@@ -26,7 +26,8 @@ import kotlinx.coroutines.withContext
 
 /** Разовое уведомление экрана Pro, локализуется в UI. */
 enum class ProNotice {
-    PAYMENT_CANCELED
+    PAYMENT_CANCELED,
+    RESTORED
 }
 
 /** Ошибка экрана Pro, локализуется в UI. */
@@ -36,6 +37,12 @@ enum class ProError {
     RATE_LIMITED,
     PAYMENT,
     LICENSE,
+    RESTORE_NOT_FOUND,
+    RESTORE_NOT_PAID,
+    RESTORE_REVOKED,
+    RESTORE_LIMIT,
+    RESTORE_COOLDOWN,
+    RESTORE_INVALID,
     GENERIC
 }
 
@@ -53,6 +60,9 @@ data class ProUiState(
     val notice: ProNotice? = null,
     // «Мои покупки» (блок 59.4): номер заказа, дата, статус.
     val purchases: List<PurchaseRecord> = emptyList(),
+    // Восстановление по номеру заказа (блок 59.5).
+    val restoreInput: String = "",
+    val restoring: Boolean = false,
     val error: ProError? = null
 )
 
@@ -210,6 +220,73 @@ class ProViewModel(
         _uiState.update { it.copy(notice = null) }
     }
 
+    /** Ввод номера заказа: верхний регистр, без пробелов, максимум 10 символов. */
+    fun setRestoreInput(value: String) {
+        val normalized = value.uppercase().filter { !it.isWhitespace() }.take(10)
+        _uiState.update { it.copy(restoreInput = normalized) }
+    }
+
+    /** `POST /license/reissue` → лицензия на этот `dev` (блок 59.5). */
+    fun restorePurchase() {
+        if (_uiState.value.restoring) return
+        val oid = _uiState.value.restoreInput.trim().uppercase()
+        if (oid.isEmpty()) return
+        _uiState.update { it.copy(restoring = true, error = null) }
+        viewModelScope.launch {
+            val result = withContext(Dispatchers.IO) { licenseApi.reissueLicense(devCode, oid) }
+            when (result) {
+                is ApiResult.Ok -> {
+                    if (licenseRepository.saveLicense(result.value.license) != null) {
+                        withContext(Dispatchers.IO) { markRestored(result.value.oid) }
+                        _uiState.update {
+                            it.copy(
+                                restoring = false,
+                                restoreInput = "",
+                                notice = ProNotice.RESTORED
+                            )
+                        }
+                    } else {
+                        _uiState.update {
+                            it.copy(restoring = false, error = ProError.LICENSE)
+                        }
+                    }
+                }
+                is ApiResult.Failure -> {
+                    _uiState.update {
+                        it.copy(restoring = false, error = mapRestoreError(result.code))
+                    }
+                }
+            }
+        }
+    }
+
+    private suspend fun markRestored(oid: String) {
+        settingsRepository.updatePurchases { list ->
+            val existing = list.firstOrNull { it.oid == oid }
+            val now = System.currentTimeMillis()
+            val record = PurchaseRecord(
+                oid = oid,
+                createdAt = existing?.createdAt ?: now,
+                paidAt = existing?.paidAt?.takeIf { it > 0L } ?: now,
+                status = STATUS_RESTORED,
+                amountRub = existing?.amountRub ?: "499.00"
+            )
+            list.filterNot { it.oid == oid } + record
+        }
+    }
+
+    private fun mapRestoreError(code: String?): ProError = when (code) {
+        null -> ProError.NETWORK
+        "order_not_found" -> ProError.RESTORE_NOT_FOUND
+        "order_not_paid" -> ProError.RESTORE_NOT_PAID
+        "order_revoked" -> ProError.RESTORE_REVOKED
+        "activation_limit_reached" -> ProError.RESTORE_LIMIT
+        "reissue_cooldown" -> ProError.RESTORE_COOLDOWN
+        "invalid_oid", "invalid_dev" -> ProError.RESTORE_INVALID
+        "rate_limited" -> ProError.RATE_LIMITED
+        else -> ProError.GENERIC
+    }
+
     private fun startPolling(oid: String) {
         if (pollingJob?.isActive == true) return
         pollingJob = viewModelScope.launch {
@@ -322,5 +399,6 @@ class ProViewModel(
         const val STATUS_PENDING = "pending"
         const val STATUS_SUCCEEDED = "succeeded"
         const val STATUS_CANCELED = "canceled"
+        const val STATUS_RESTORED = "restored"
     }
 }

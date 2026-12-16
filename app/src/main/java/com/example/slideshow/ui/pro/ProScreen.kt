@@ -132,6 +132,15 @@ fun ProScreen(
                 )
             }
 
+            if (!isPro) {
+                RestoreCard(
+                    value = uiState.restoreInput,
+                    busy = uiState.restoring,
+                    onValueChange = viewModel::setRestoreInput,
+                    onRestore = viewModel::restorePurchase
+                )
+            }
+
             if (uiState.purchases.isNotEmpty()) {
                 PurchasesCard(
                     purchases = uiState.purchases,
@@ -187,6 +196,7 @@ fun ProScreen(
                     stringResource(
                         when (notice) {
                             ProNotice.PAYMENT_CANCELED -> R.string.pro_payment_canceled_title
+                            ProNotice.RESTORED -> R.string.pro_restore_success_title
                         }
                     )
                 )
@@ -196,6 +206,7 @@ fun ProScreen(
                     stringResource(
                         when (notice) {
                             ProNotice.PAYMENT_CANCELED -> R.string.pro_payment_canceled_message
+                            ProNotice.RESTORED -> R.string.pro_restore_success_message
                         }
                     )
                 )
@@ -428,6 +439,61 @@ private fun PendingOrderCard(
 }
 
 @Composable
+private fun RestoreCard(
+    value: String,
+    busy: Boolean,
+    onValueChange: (String) -> Unit,
+    onRestore: () -> Unit
+) {
+    Surface(
+        shape = RoundedCornerShape(20.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Text(
+                text = stringResource(R.string.pro_restore_title),
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold
+            )
+            Text(
+                text = stringResource(R.string.pro_restore_message),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            OutlinedTextField(
+                value = value,
+                onValueChange = onValueChange,
+                label = { Text(stringResource(R.string.pro_restore_hint)) },
+                singleLine = true,
+                enabled = !busy,
+                modifier = Modifier.fillMaxWidth()
+            )
+            Button(
+                onClick = onRestore,
+                enabled = !busy && value.isNotBlank(),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                if (busy) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(20.dp),
+                        strokeWidth = 2.dp,
+                        color = MaterialTheme.colorScheme.onPrimary
+                    )
+                    Spacer(Modifier.width(10.dp))
+                    Text(stringResource(R.string.pro_restore_restoring))
+                } else {
+                    Text(stringResource(R.string.pro_restore_button))
+                }
+            }
+        }
+    }
+}
+
+@Composable
 private fun PurchasesCard(
     purchases: List<PurchaseRecord>,
     onSendEmail: (PurchaseRecord) -> Unit
@@ -565,6 +631,12 @@ private fun ProError.message(): String = stringResource(
         ProError.RATE_LIMITED -> R.string.pro_error_rate
         ProError.PAYMENT -> R.string.pro_error_payment
         ProError.LICENSE -> R.string.pro_error_license
+        ProError.RESTORE_NOT_FOUND -> R.string.pro_restore_error_not_found
+        ProError.RESTORE_NOT_PAID -> R.string.pro_restore_error_not_paid
+        ProError.RESTORE_REVOKED -> R.string.pro_restore_error_revoked
+        ProError.RESTORE_LIMIT -> R.string.pro_restore_error_limit
+        ProError.RESTORE_COOLDOWN -> R.string.pro_restore_error_cooldown
+        ProError.RESTORE_INVALID -> R.string.pro_restore_error_invalid
         ProError.GENERIC -> R.string.pro_error_generic
     }
 )

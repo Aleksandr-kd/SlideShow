@@ -24,6 +24,13 @@ data class OrderCreated(
     val currency: String
 )
 
+/** Ответ `POST /license/reissue` и `POST /promo`: подписанная лицензия. */
+data class LicenseGrant(
+    val oid: String,
+    val license: String,
+    val restored: Boolean
+)
+
 /** Ответ `GET /status`: статус платежа и (при успехе) подписанная лицензия. */
 data class OrderStatusResult(
     val oid: String,
@@ -130,6 +137,27 @@ class LicenseApi(
                     status = status,
                     license = json.optString("license", "").takeIf { it.isNotEmpty() },
                     issuedAt = json.optLong("issued_at", 0L)
+                )
+            }
+        }
+    }
+
+    /**
+     * `POST /license/reissue` — восстановление оплаченного заказа на этот `dev`.
+     * Сервер ограничивает число активаций и кулдаун между новыми устройствами.
+     */
+    fun reissueLicense(dev: String, oid: String): ApiResult<LicenseGrant> {
+        val body = JSONObject().put("dev", dev).put("oid", oid).toString()
+        return requestApi("/license/reissue", method = "POST", body = body) { json ->
+            val license = json.optString("license", "")
+            val orderId = json.optString("oid", oid)
+            if (license.isEmpty() || orderId.isEmpty()) {
+                null
+            } else {
+                LicenseGrant(
+                    oid = orderId,
+                    license = license,
+                    restored = json.optBoolean("restored", false)
                 )
             }
         }
