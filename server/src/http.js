@@ -1,5 +1,7 @@
 'use strict';
 
+const { config } = require('./config');
+
 class HttpError extends Error {
   constructor(status, code, message) {
     super(message || code);
@@ -86,6 +88,14 @@ function method(event) {
 }
 
 /** Путь запроса: API Gateway кладёт его в event.path / pathParams, прямой вызов функции — "/". */
+function baseUrl(event) {
+  if (config.publicApiUrl) return config.publicApiUrl;
+  const host = headerValue(event, 'host') || headerValue(event, 'x-forwarded-host');
+  if (!host) return '';
+  const proto = headerValue(event, 'x-forwarded-proto') || 'https';
+  return `${proto}://${host}`;
+}
+
 function pathOf(event) {
   const direct = event && event.path;
   if (direct && direct !== '/') return direct;
@@ -93,7 +103,7 @@ function pathOf(event) {
 }
 
 const DEV_RE = /^[A-Z2-7]{10}$/;
-const OID_RE = /^[A-Z2-9]{10}$/;
+const OID_RE = /^[A-HJ-NP-Z2-9]{10}$/;
 const PROMO_RE = /^[A-Z0-9-]{4,32}$/;
 const EMAIL_RE = /^[^\s@]{1,64}@[^\s@]{1,190}\.[^\s@]{2,}$/;
 
@@ -124,6 +134,7 @@ function requirePromoCode(value) {
 
 module.exports = {
   HttpError,
+  baseUrl,
   jsonResponse,
   htmlResponse,
   headerValue,

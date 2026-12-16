@@ -35,6 +35,7 @@ const config = {
   yookassaApiUrl: env('YOOKASSA_API_URL', 'https://api.yookassa.ru/v3').replace(/\/+$/, ''),
   paymentProvider: env('PAYMENT_PROVIDER', '').trim().toLowerCase(),
   publicApiUrl: env('PUBLIC_API_URL', '').replace(/\/+$/, ''),
+  paymentReturnUrl: env('PAYMENT_RETURN_URL', ''),
   licensePrivateKeyBase64: env('LICENSE_PRIVATE_KEY_BASE64'),
   licensePrivateKeyPem: env('LICENSE_PRIVATE_KEY_PEM'),
   rateLimitWindowMs: intEnv('RATE_LIMIT_WINDOW_MS', 60 * 60 * 1000),

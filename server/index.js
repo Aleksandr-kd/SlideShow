@@ -2,6 +2,7 @@
 
 const { jsonResponse, HttpError, method, pathOf } = require('./src/http');
 const { handleTrialStart } = require('./src/routes/trial');
+const { handleOrderCreate } = require('./src/routes/orders');
 
 function normalizePath(event) {
   let path = pathOf(event) || '/';
@@ -26,6 +27,7 @@ const ROUTES = {
   'GET /ping': handlePing,
   'GET /time': handleTime,
   'POST /trial/start': handleTrialStart,
+  'POST /order': handleOrderCreate,
 };
 
 function logError(kind, err) {
