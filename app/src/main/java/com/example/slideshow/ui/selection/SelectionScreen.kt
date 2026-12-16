@@ -40,6 +40,7 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.LibraryMusic
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material.icons.filled.Settings
@@ -192,7 +193,8 @@ fun SelectionScreen(
     var dialogContinueMusic by rememberSaveable { mutableStateOf(true) }
     LaunchedEffect(showResumeDialog) {
         if (showResumeDialog) {
-            dialogMusicEnabled = uiState.music.enabled
+            // В демо музыка недоступна — в диалоге продолжения она выключена.
+            dialogMusicEnabled = if (uiState.isDemo) false else uiState.music.enabled
             dialogContinueMusic = true
         }
     }
@@ -286,6 +288,7 @@ fun SelectionScreen(
                                     musicConfig = uiState.music,
                                     musicBusy = uiState.musicBusy,
                                     musicFailed = uiState.musicError != null,
+                                    musicLocked = uiState.isDemo,
                                     onPickMusic = { showMusicSheet = true }
                                 )
                                 // Демо-режим (блок 58.3): счётчик «N из 10», чтобы
@@ -360,7 +363,7 @@ fun SelectionScreen(
             Button(
                 onClick = {
                     if (uiState.canResume) showResumeDialog = true
-                    else onStartSlideshow(false, uiState.music.enabled, false)
+                    else onStartSlideshow(false, if (uiState.isDemo) false else uiState.music.enabled, false)
                 },
                 enabled = uiState.images.isNotEmpty(),
                 modifier = Modifier
@@ -413,9 +416,10 @@ fun SelectionScreen(
                 ) {
                     // Вопрос 1 — про продолжение показа (как и раньше).
                     Text(stringResource(R.string.resume_message))
-                    // Вопрос 2 — про музыку. Показываем только если трек выбран,
-                    // иначе не дёргаем пользователя лишним переключателем.
-                    if (uiState.music.hasMusic) {
+                    // Вопрос 2 — про музыку. Показываем только если трек выбран
+                    // и музыка доступна (в демо она заблокирована), иначе не
+                    // дёргаем пользователя лишним переключателем.
+                    if (uiState.music.hasMusic && !uiState.isDemo) {
                         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Switch(
@@ -489,10 +493,51 @@ fun SelectionScreen(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
+                // Переключатель фоновой музыки (блок 58.4): в демо он виден,
+                // но заблокирован с замком и подписью «Доступно в Pro»; само
+                // сохранённое состояние (music_enabled) не затирается.
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 4.dp)
+                ) {
+                    Icon(
+                        imageVector = if (uiState.isDemo) Icons.Filled.Lock else Icons.Filled.MusicNote,
+                        contentDescription = null,
+                        tint = if (uiState.isDemo) {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        } else {
+                            MaterialTheme.colorScheme.onSurface
+                        }
+                    )
+                    Spacer(Modifier.width(14.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            stringResource(R.string.music_enabled_title),
+                            style = MaterialTheme.typography.bodyMedium
+                        )
+                        if (uiState.isDemo) {
+                            Text(
+                                stringResource(R.string.music_pro_only),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                    Switch(
+                        checked = uiState.music.enabled,
+                        onCheckedChange = { viewModel.setMusicEnabled(it) },
+                        enabled = !uiState.isDemo
+                    )
+                }
                 MusicOptionRow(
                     icon = { Icon(Icons.Filled.MusicNote, contentDescription = null) },
                     title = stringResource(R.string.music_pick_track),
-                    subtitle = stringResource(R.string.music_pick_track_hint)
+                    subtitle = stringResource(
+                        if (uiState.isDemo) R.string.music_pro_only else R.string.music_pick_track_hint
+                    ),
+                    enabled = !uiState.isDemo
                 ) {
                     showMusicSheet = false
                     musicPicker.launch(arrayOf("audio/*"))
@@ -500,7 +545,10 @@ fun SelectionScreen(
                 MusicOptionRow(
                     icon = { Icon(Icons.Filled.LibraryMusic, contentDescription = null) },
                     title = stringResource(R.string.music_pick_folder),
-                    subtitle = stringResource(R.string.music_pick_folder_hint)
+                    subtitle = stringResource(
+                        if (uiState.isDemo) R.string.music_pro_only else R.string.music_pick_folder_hint
+                    ),
+                    enabled = !uiState.isDemo
                 ) {
                     showMusicSheet = false
                     musicFolderPicker.launch(null)
@@ -759,6 +807,7 @@ private fun PickerRow(
     musicConfig: MusicConfig,
     musicBusy: Boolean,
     musicFailed: Boolean,
+    musicLocked: Boolean,
     onPickMusic: () -> Unit
 ) {
     val galleryLabel = stringResource(R.string.selection_gallery)
@@ -766,14 +815,21 @@ private fun PickerRow(
     val usbLabel = stringResource(R.string.selection_usb)
     val usbHint = stringResource(R.string.selection_usb_hint)
     val musicLabel = stringResource(R.string.selection_music)
-    val musicHint = musicTileHint(musicConfig, musicBusy)
+    val musicHint = if (musicLocked) {
+        stringResource(R.string.music_pro_only)
+    } else {
+        musicTileHint(musicConfig, musicBusy)
+    }
     // Число под иконкой — количество файлов именно этого источника.
     // Ноль означает «ничего не выбрано»: подпись/иконка остаются без числа.
     // Пока музыка читается, старый плейлист не показываем как новый результат.
     val galleryTileCount = galleryCount.takeIf { it > 0 }
     val usbTileCount = usbCount.takeIf { it > 0 }
-    val musicTileCount = musicConfig.tracks.size
-        .takeIf { it > 0 && !musicBusy }
+    val musicTileCount = if (musicLocked) {
+        null
+    } else {
+        musicConfig.tracks.size.takeIf { it > 0 && !musicBusy }
+    }
 
     val textMeasurer = rememberTextMeasurer()
     val density = LocalDensity.current
@@ -987,7 +1043,8 @@ private fun PickerRow(
                         count = musicTileCount,
                         showRowHint = rowHintsVisible.getOrElse(2) { true },
                         mode = mode,
-                        wideStyle = wideRow
+                        wideStyle = wideRow,
+                        locked = musicLocked
                     )
                 }
                 SourceLoadingBorder(
@@ -1146,6 +1203,7 @@ private fun MusicOptionRow(
     icon: @Composable () -> Unit,
     title: String,
     subtitle: String,
+    enabled: Boolean = true,
     onClick: () -> Unit
 ) {
     Surface(
@@ -1153,7 +1211,7 @@ private fun MusicOptionRow(
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(onClick = onClick)
+            .clickable(enabled = enabled, onClick = onClick)
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
@@ -1193,12 +1251,13 @@ private fun MusicPickerContent(
     count: Int?,
     showRowHint: Boolean,
     mode: PickerTileMode,
-    wideStyle: Boolean
+    wideStyle: Boolean,
+    locked: Boolean
 ) {
     PickerButtonContent(
         icon = { size ->
             Icon(
-                Icons.Filled.MusicNote,
+                if (locked) Icons.Filled.Lock else Icons.Filled.MusicNote,
                 contentDescription = if (mode == PickerTileMode.IconOnly) label else null,
                 modifier = Modifier.size(size)
             )

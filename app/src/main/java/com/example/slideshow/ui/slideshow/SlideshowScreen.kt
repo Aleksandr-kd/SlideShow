@@ -29,6 +29,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Pause
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.SkipPrevious
@@ -473,9 +474,18 @@ fun SlideshowScreen(
                             IconButton(onClick = { viewModel.next(); controlsInteraction++ }) {
                                 Icon(Icons.Filled.SkipNext, contentDescription = stringResource(R.string.slideshow_next), tint = Color.White)
                             }
-                            // Кнопка музыки появляется только когда трек выбран.
-                            // Один тап — mute/unmute без выхода из слайд-шоу.
-                            if (state.music.hasMusic) {
+                            // В демо музыка заблокирована (замок, «Доступно в Pro»).
+                            if (state.demoMode) {
+                                IconButton(onClick = {}, enabled = false) {
+                                    Icon(
+                                        Icons.Filled.Lock,
+                                        contentDescription = stringResource(R.string.music_pro_only),
+                                        tint = Color.White.copy(alpha = 0.5f)
+                                    )
+                                }
+                            } else if (state.music.hasMusic) {
+                                // Кнопка музыки появляется только когда трек выбран.
+                                // Один тап — mute/unmute без выхода из слайд-шоу.
                                 IconButton(onClick = { viewModel.toggleMusic(); controlsInteraction++ }) {
                                     Icon(
                                         if (state.music.enabled) Icons.AutoMirrored.Filled.VolumeUp else Icons.AutoMirrored.Filled.VolumeOff,

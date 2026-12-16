@@ -116,6 +116,9 @@ class SlideshowViewModel(
         // Без этого после stop() предыдущего показа поздняя эмиссия DataStore
         // пересоздавала плеер с нулевой позицией.
         musicController.beginSession()
+        // Снимок режима нужен синхронно ещё до первого LaunchedEffect экрана
+        // (setMusicEnabledForSession), иначе демо успело бы записать выбор музыки.
+        _uiState.update { it.copy(demoMode = licenseRepository.state.value is LicenseState.Demo) }
 
         // FE-M1: начальный список грузим в IO. observeUris() ниже может прислать
         // его первым — тогда второй раз не перезаписываем уже показанный набор.
@@ -243,7 +246,8 @@ class SlideshowViewModel(
     // Единственное место, где решается «играть или нет»: музыка звучит только
     // когда идёт показ (playing) и пользователь не выключил её в этом сеансе.
     private fun syncMusic() {
-        if (_uiState.value.playing && _uiState.value.music.enabled) {
+        val state = _uiState.value
+        if (!state.demoMode && state.playing && state.music.enabled) {
             musicController.play()
         } else {
             musicController.pause()
@@ -253,6 +257,14 @@ class SlideshowViewModel(
     // Второй вопрос диалога запуска: пользователь явно решает, играть ли музыка
     // в этом показе. Значение сразу уходит в плеер и сохраняется в DataStore.
     fun setMusicEnabledForSession(enabled: Boolean) {
+        // В демо музыка заблокирована и выбор не сохраняется в DataStore:
+        // состояние, выставленное в Pro/триале, должно пережить демо-режим.
+        if (_uiState.value.demoMode) {
+            musicController.setEnabled(false)
+            _uiState.update { it.copy(music = it.music.copy(enabled = false)) }
+            syncMusic()
+            return
+        }
         musicController.setEnabled(enabled)
         _uiState.update { it.copy(music = it.music.copy(enabled = enabled)) }
         syncMusic()
@@ -273,6 +285,10 @@ class SlideshowViewModel(
     // Старт музыки для нового показа: «Продолжить музыку» встаёт на позицию,
     // сохранённую при прошлом выходе, «Музыка с начала» — на первый трек.
     fun startMusicSession(continueMusic: Boolean) {
+        if (_uiState.value.demoMode) {
+            musicController.stop()
+            return
+        }
         viewModelScope.launch {
             val saved = if (continueMusic) {
                 settingsRepository.loadMusicPosition()?.let { (index, positionMs) ->

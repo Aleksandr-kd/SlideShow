@@ -370,7 +370,12 @@ class SelectionViewModel(
         }
     }
 
-    fun setMusicEnabled(enabled: Boolean) = write { settingsRepository.setMusicEnabled(enabled) }
+    fun setMusicEnabled(enabled: Boolean) {
+        // В демо музыка недоступна; сохранённое пользователем состояние не трогаем
+        // (переключатель заблокирован, блок 58.4).
+        if (_uiState.value.isDemo) return
+        write { settingsRepository.setMusicEnabled(enabled) }
+    }
 
     fun setMusicShuffle(shuffle: Boolean) = write { musicRepository.setShuffle(shuffle) }
 

@@ -37,6 +37,8 @@
     <string name="music_pick_folder_hint">Плейлист из папки, до 200 треков</string>
     <string name="music_pick_clear_hint">Показ без звука</string>
     <string name="music_shuffle">Перемешивать треки</string>
+    <string name="music_enabled_title">Фоновая музыка</string>
+    <string name="music_pro_only">Доступно в Pro</string>
     <string name="music_error_title">Не удалось добавить музыку</string>
     <string name="music_error_unsupported">Этот аудиоформат не поддерживается</string>
     <string name="music_error_too_large">Файл или плейлист слишком большой</string>
