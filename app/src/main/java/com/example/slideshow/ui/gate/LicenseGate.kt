@@ -1,5 +1,6 @@
 package com.example.slideshow.ui.gate
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -24,6 +25,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -65,7 +67,9 @@ private sealed interface GateBlock {
  * - Перед допуском и при каждом возврате в foreground проверяется откат часов;
  *   при откате > суток нужна сверка `/time`, без сети — экран «Проверьте дату».
  * - Затем один раз вызывается `POST /trial/start`; при успехе показываем
- *   экран «14 дней, все функции» с датой окончания (58.1).
+ *   экран «У вас версия Pro на 14 дней» с датой окончания (58.1).
+ * - Первая проверка показывается иконкой приложения без текста про сеть;
+ *   после «Повторить» на экране ошибки — «Проверяю подключение…» (56.3).
  */
 @Composable
 fun LicenseGate(
@@ -88,6 +92,10 @@ fun LicenseGate(
     var block by remember { mutableStateOf<GateBlock?>(null) }
     var retry by remember { mutableIntStateOf(0) }
     var resumeTick by remember { mutableIntStateOf(0) }
+    // Первый показ — только иконка приложения. После «Повторить» на экране
+    // ошибки показываем «Проверяю подключение…», чтобы было понятно, что идёт
+    // повторная попытка.
+    var showCheckingText by remember { mutableStateOf(false) }
 
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { resumeTick += 1 }
 
@@ -107,16 +115,21 @@ fun LicenseGate(
         content()
     } else {
         when (val current = block) {
-            null -> GateStatusScreen(
-                title = stringResource(R.string.gate_checking),
-                message = null,
-                progress = true
-            )
+            null -> if (showCheckingText) {
+                GateStatusScreen(
+                    title = stringResource(R.string.gate_checking),
+                    message = null,
+                    progress = true
+                )
+            } else {
+                GateSplash()
+            }
             GateBlock.NoInternet -> GateStatusScreen(
                 title = stringResource(R.string.gate_no_internet_title),
                 message = stringResource(R.string.gate_no_internet_message),
                 progress = false,
                 onRetry = {
+                    showCheckingText = true
                     block = null
                     retry += 1
                 }
@@ -126,6 +139,7 @@ fun LicenseGate(
                 message = stringResource(R.string.gate_clock_message),
                 progress = false,
                 onRetry = {
+                    showCheckingText = true
                     block = null
                     retry += 1
                 }
@@ -135,6 +149,7 @@ fun LicenseGate(
                 message = stringResource(R.string.trial_failed_message),
                 progress = false,
                 onRetry = {
+                    showCheckingText = true
                     block = null
                     retry += 1
                 }
@@ -189,6 +204,34 @@ private suspend fun evaluateGate(
 
 private fun formatDate(epochMs: Long): String =
     SimpleDateFormat("dd.MM.yyyy", Locale("ru")).format(Date(epochMs))
+
+/**
+ * Экран первой проверки: иконка приложения и индикатор, без упоминания сети.
+ * Пользователь не должен видеть технические детали, если всё идёт нормально.
+ */
+@Composable
+private fun GateSplash() {
+    Surface(
+        modifier = Modifier.fillMaxSize(),
+        color = MaterialTheme.colorScheme.background
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .safeDrawingPadding(),
+            verticalArrangement = Arrangement.Center,
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Image(
+                painter = painterResource(R.mipmap.ic_launcher),
+                contentDescription = null,
+                modifier = Modifier.size(96.dp)
+            )
+            Spacer(Modifier.height(24.dp))
+            CircularProgressIndicator(modifier = Modifier.size(36.dp))
+        }
+    }
+}
 
 @Composable
 private fun GateStatusScreen(
