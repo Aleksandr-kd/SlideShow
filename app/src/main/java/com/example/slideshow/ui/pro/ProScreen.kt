@@ -121,10 +121,14 @@ fun ProScreen(
         ) {
             ProStatusCard(uiState.licenseState)
 
-            val isPro = uiState.licenseState is LicenseState.Pro ||
-                uiState.licenseState is LicenseState.Grandfathered
-            if (!isPro && uiState.pendingOrder == null) {
+            val proActive = uiState.licenseState is LicenseState.Pro
+            val isGrandfathered = uiState.licenseState is LicenseState.Grandfathered
+            val isPro = proActive || isGrandfathered
+            // Оффер виден и активному Pro: продление вручную, вторая оплата
+            // добавляет период к дате окончания. Grandfathered не продлевает.
+            if (!isGrandfathered && uiState.pendingOrder == null) {
                 ProOfferCard(
+                    isPro = proActive,
                     buying = uiState.buying,
                     onBuy = viewModel::startCheckout
                 )
@@ -291,7 +295,11 @@ private fun ProStatusCard(state: LicenseState) {
                     is LicenseState.Demo -> R.string.pro_status_demo_title
                 }
                 val message = when (state) {
-                    is LicenseState.Pro -> stringResource(R.string.pro_status_pro_message)
+                    is LicenseState.Pro -> if (state.untilEpochMs > 0L) {
+                        stringResource(R.string.pro_status_pro_message, formatDate(state.untilEpochMs))
+                    } else {
+                        stringResource(R.string.pro_status_pro_message_forever)
+                    }
                     is LicenseState.Grandfathered -> stringResource(R.string.pro_status_grandfathered_message)
                     is LicenseState.Trial -> stringResource(
                         R.string.pro_status_trial_message,
@@ -316,6 +324,7 @@ private fun ProStatusCard(state: LicenseState) {
 
 @Composable
 private fun ProOfferCard(
+    isPro: Boolean,
     buying: Boolean,
     onBuy: () -> Unit
 ) {
@@ -381,7 +390,11 @@ private fun ProOfferCard(
                     Spacer(Modifier.width(10.dp))
                     Text(stringResource(R.string.pro_buying))
                 } else {
-                    Text(stringResource(R.string.pro_buy))
+                    Text(
+                        stringResource(
+                            if (isPro) R.string.pro_extend else R.string.pro_buy
+                        )
+                    )
                 }
             }
         }
@@ -827,6 +840,7 @@ private fun ProError.message(): String = stringResource(
         ProError.RESTORE_LIMIT -> R.string.pro_restore_error_limit
         ProError.RESTORE_COOLDOWN -> R.string.pro_restore_error_cooldown
         ProError.RESTORE_INVALID -> R.string.pro_restore_error_invalid
+        ProError.RESTORE_EXPIRED -> R.string.pro_restore_error_expired
         ProError.PROMO_NOT_FOUND -> R.string.pro_promo_error_not_found
         ProError.PROMO_EXPIRED -> R.string.pro_promo_error_expired
         ProError.PROMO_LIMIT -> R.string.pro_promo_error_limit

@@ -6,7 +6,9 @@ import org.json.JSONObject
 /**
  * Полезная нагрузка лицензии v1.
  *
- * Формат: `{v, kid, pkg, dev, plan, feat[], oid, iat}`.
+ * Формат: `{v, kid, pkg, dev, plan, feat[], oid, iat, exp?}`.
+ * `exp` (epoch ms) — срок действия Pro; отсутствует/0 — бессрочная лицензия
+ * (совместимость с выдачами до годовой модели).
  * Сериализация — org.json (без внешних зависимостей).
  * Разбор устойчив к неизвестным полям: новая лицензия не должна ронять
  * старый APK, поэтому неизвестные ключи просто игнорируются.
@@ -19,7 +21,9 @@ data class LicensePayload(
     val plan: String,
     val feat: List<String>,
     val oid: String,
-    val iat: Long
+    val iat: Long,
+    // 0 — бессрочная лицензия.
+    val exp: Long
 ) {
     fun toJson(): String = JSONObject()
         .put("v", v)
@@ -30,6 +34,7 @@ data class LicensePayload(
         .put("feat", JSONArray(feat))
         .put("oid", oid)
         .put("iat", iat)
+        .apply { if (exp > 0L) put("exp", exp) }
         .toString()
 
     companion object {
@@ -55,6 +60,13 @@ data class LicensePayload(
                 }
                 if (iat <= 0L) return null
 
+                val exp = when (val raw = obj.opt("exp")) {
+                    null -> 0L
+                    is Number -> raw.toLong()
+                    else -> return null
+                }
+                if (exp < 0L) return null
+
                 val feat: List<String> = when (val raw = obj.opt("feat")) {
                     null -> emptyList()
                     is JSONArray -> {
@@ -76,7 +88,8 @@ data class LicensePayload(
                     plan = plan,
                     feat = feat,
                     oid = oid,
-                    iat = iat
+                    iat = iat,
+                    exp = exp
                 )
             } catch (e: Throwable) {
                 null

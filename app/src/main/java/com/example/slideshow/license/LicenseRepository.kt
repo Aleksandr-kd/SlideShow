@@ -100,8 +100,10 @@ class LicenseRepository(
     }
 
     private fun computeState(rawLicense: String?, trial: TrialInfo?, nowMs: Long): LicenseState {
-        if (verifier?.verify(rawLicense, expectedPackage, expectedDev) != null) {
-            return LicenseState.Pro
+        val payload = verifier?.verify(rawLicense, expectedPackage, expectedDev)
+        // Pro действует, пока не истёк exp; 0 — бессрочная лицензия.
+        if (payload != null && (payload.exp == 0L || nowMs < payload.exp)) {
+            return LicenseState.Pro(payload.exp)
         }
         if (Grandfathering.isGrandfathered(installInfo)) {
             return LicenseState.Grandfathered

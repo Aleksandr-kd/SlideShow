@@ -139,7 +139,8 @@
     <string name="pro_title">Pro</string>
     <string name="pro_back">Назад</string>
     <string name="pro_status_pro_title">Pro активирован</string>
-    <string name="pro_status_pro_message">Все функции доступны навсегда.</string>
+    <string name="pro_status_pro_message">Действует до %1$s.</string>
+    <string name="pro_status_pro_message_forever">Бессрочно.</string>
     <string name="pro_status_trial_title">Пробный период</string>
     <string name="pro_status_trial_message">Все функции Pro доступны до %1$s.</string>
     <string name="pro_status_demo_title">Демо-режим</string>
@@ -148,11 +149,12 @@
     <string name="pro_status_grandfathered_message">Вы установили приложение до введения платного Pro — все функции доступны как раньше.</string>
     <string name="pro_price_title">Слайд-шоу на Всё Pro</string>
     <string name="pro_price_value">499 ₽</string>
-    <string name="pro_price_note">Разово, навсегда</string>
+    <string name="pro_price_note">На год</string>
     <string name="pro_feature_unlimited">Без ограничения на количество фото</string>
     <string name="pro_feature_music">Фоновая музыка во время показа</string>
     <string name="pro_feature_autostart">Автозапуск при включении устройства</string>
     <string name="pro_buy">Купить за 499 ₽</string>
+    <string name="pro_extend">Продлить на год за 499 ₽</string>
     <string name="pro_buying">Создаю заказ…</string>
     <string name="pro_refund_title">Условия возврата</string>
     <string name="pro_refund_text">Если Pro-функции не были активированы, напишите на slide_krd@mail.ru — вернём полную стоимость тем же способом в течение 10 рабочих дней. После активации возврат не производится, кроме случаев, предусмотренных законодательством РФ.</string>
@@ -179,6 +181,7 @@
     <string name="pro_restore_error_limit">Для этого заказа достигнут лимит устройств. Напишите на slide_krd@mail.ru — поможем.</string>
     <string name="pro_restore_error_cooldown">Повторное восстановление на другое устройство доступно раз в сутки. Попробуйте позже.</string>
     <string name="pro_restore_error_invalid">Проверьте номер заказа: 10 символов без пробелов.</string>
+    <string name="pro_restore_error_expired">Срок действия покупки истёк. Оформите новую покупку или продлите Pro.</string>
     <string name="pro_promo_title">Промокод</string>
     <string name="pro_promo_message">Если у вас есть промокод, введите его — Pro включится сразу.</string>
     <string name="pro_promo_hint">Промокод</string>
@@ -210,7 +213,7 @@
     <string name="privacy_title">Политика обработки персональных данных</string>
     <string name="privacy_close">Закрыть</string>
     <string name="pro_email_subject">Заказ № %1$s — Pro активирован</string>
-    <string name="pro_email_body">Здравствуйте!\n\nОплата по заказу № %1$s от %2$s на сумму 499 ₽ получена, Pro-функции активированы.\n\nСохраните номер заказа — он нужен, чтобы восстановить активацию на новом устройстве.\n\nПоддержка: slide_krd@mail.ru</string>
+    <string name="pro_email_body">Здравствуйте!\n\nОплата по заказу № %1$s от %2$s на сумму 499 ₽ получена, Pro-функции активированы на 12 месяцев.\n\nСохраните номер заказа — он нужен, чтобы восстановить активацию на новом устройстве.\n\nПоддержка: slide_krd@mail.ru</string>
     <string name="pro_error_network">Нет соединения с интернетом. Проверьте подключение и попробуйте снова.</string>
     <string name="pro_error_order">Не удалось создать заказ. Попробуйте позже.</string>
     <string name="pro_error_rate">Слишком много попыток. Попробуйте через некоторое время.</string>

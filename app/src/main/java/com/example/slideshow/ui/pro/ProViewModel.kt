@@ -45,6 +45,7 @@ enum class ProError {
     RESTORE_LIMIT,
     RESTORE_COOLDOWN,
     RESTORE_INVALID,
+    RESTORE_EXPIRED,
     PROMO_NOT_FOUND,
     PROMO_EXPIRED,
     PROMO_LIMIT,
@@ -114,10 +115,8 @@ class ProViewModel(
         viewModelScope.launch {
             val pending = withContext(Dispatchers.IO) { settingsRepository.getPendingOrder() }
                 ?: return@launch
-            if (licenseRepository.currentState() is LicenseState.Pro) {
-                withContext(Dispatchers.IO) { settingsRepository.clearPendingOrder() }
-                return@launch
-            }
+            // Не очищаем pending при активном Pro: это может быть заказ на
+            // продление, оформленный вручную (две оплаты подряд = два года).
             _uiState.update { it.copy(pendingOrder = pending) }
             if (_uiState.value.purchases.none { it.oid == pending.oid }) {
                 withContext(Dispatchers.IO) {
@@ -362,6 +361,7 @@ class ProViewModel(
         "order_revoked" -> ProError.RESTORE_REVOKED
         "activation_limit_reached" -> ProError.RESTORE_LIMIT
         "reissue_cooldown" -> ProError.RESTORE_COOLDOWN
+        "order_expired" -> ProError.RESTORE_EXPIRED
         "invalid_oid", "invalid_dev" -> ProError.RESTORE_INVALID
         "rate_limited" -> ProError.RATE_LIMITED
         else -> ProError.GENERIC
