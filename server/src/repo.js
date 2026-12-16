@@ -259,8 +259,11 @@ async function redeemPromo({ code, dev, newOid, now }) {
     );
     if (existingRows.length) {
       const existingOid = String(existingRows[0].oid || '');
-      const order = await getOrder(existingOid);
-      return { ok: true, existing: true, order };
+      const orderRows = await exec(
+        `SELECT ${ORDER_COLUMNS} FROM orders WHERE oid = $oid;`,
+        { oid: existingOid }
+      );
+      return { ok: true, existing: true, order: orderRows.length ? normalizeOrder(orderRows[0]) : null };
     }
     if (promo.activationsCount >= promo.maxActivations) {
       return { ok: false, reason: 'promo_limit_reached' };
@@ -280,6 +283,11 @@ async function redeemPromo({ code, dev, newOid, now }) {
       email: '',
     };
     await upsertOrderWithIndexes(exec, order);
+    await exec(
+      `UPSERT INTO activations (oid, dev, at, slot)
+       VALUES ($oid, $dev, $at, $slot);`,
+      { oid: newOid, dev, at: now, slot: typed(TypedValues.uint32(1)) }
+    );
     await exec(
       `UPSERT INTO promo_activations (code, dev, at, oid)
        VALUES ($code, $dev, $at, $oid);`,

@@ -4,6 +4,7 @@ const { jsonResponse, HttpError, method, pathOf } = require('./src/http');
 const { handleTrialStart } = require('./src/routes/trial');
 const { handleOrderCreate, handleOrderStatus, handleLicenseReissue } = require('./src/routes/orders');
 const { handleMockPay, handlePayReturn } = require('./src/routes/mock-pay');
+const { handlePromo } = require('./src/routes/promo');
 
 function normalizePath(event) {
   let path = pathOf(event) || '/';
@@ -31,6 +32,7 @@ const ROUTES = {
   'POST /order': handleOrderCreate,
   'GET /status': handleOrderStatus,
   'POST /license/reissue': handleLicenseReissue,
+  'POST /promo': handlePromo,
   'GET /mock/pay': handleMockPay,
   'GET /pay/return': handlePayReturn,
 };
