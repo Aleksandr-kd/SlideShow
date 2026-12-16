@@ -5,12 +5,15 @@ const {
   jsonResponse,
   HttpError,
   parseBody,
+  queryParam,
   requireDev,
+  requireOid,
   optionalEmail,
   baseUrl,
 } = require('../http');
 const repo = require('../repo');
 const { generateOid } = require('../ids');
+const { signLicense, hasSigningKey } = require('../license');
 const { getPaymentProvider, PaymentProviderError } = require('../payments');
 
 function orderResponse(order) {
@@ -117,8 +120,104 @@ async function handleOrderCreate(event) {
   return jsonResponse(200, orderResponse(paidOrder));
 }
 
+/** GET /status?oid= — ленивая проверка платежа в ЮKassa и выдача лицензии. */
+async function handleOrderStatus(event) {
+  const oid = requireOid(queryParam(event, 'oid'));
+  const order = await repo.getOrder(oid);
+  if (!order) throw new HttpError(404, 'order_not_found');
+  if (order.revoked) throw new HttpError(409, 'order_revoked');
+  if (order.status === 'succeeded') {
+    if (!hasSigningKey()) throw new HttpError(503, 'signing_unavailable');
+    const now = Date.now();
+    const license = signLicense({ dev: order.dev, oid: order.oid, iat: now });
+    return jsonResponse(200, {
+      ok: true,
+      oid: order.oid,
+      status: 'succeeded',
+      plan: order.plan,
+      dev: order.dev,
+      license,
+      iat: now,
+      issued_at: order.issuedAt || now,
+    });
+  }
+  if (order.status === 'canceled') {
+    return jsonResponse(200, { ok: true, oid: order.oid, status: 'canceled' });
+  }
+
+  const provider = getPaymentProvider();
+  let payment;
+  try {
+    payment = await provider.getPayment({ order });
+  } catch (err) {
+    if (err instanceof PaymentProviderError) {
+      console.error(JSON.stringify({
+        level: 'error',
+        kind: 'status.payment_get',
+        provider: provider.mode,
+        http: err.statusCode || 0,
+      }));
+      throw new HttpError(503, 'payment_unavailable');
+    }
+    throw err;
+  }
+
+  let paymentStatus = String(payment.status || 'pending');
+  if (paymentStatus === 'waiting_for_capture') paymentStatus = 'pending';
+
+  if (paymentStatus === 'canceled') {
+    if (order.status !== 'canceled') {
+      order.status = 'canceled';
+      await repo.updateOrder(order);
+    }
+    return jsonResponse(200, { ok: true, oid: order.oid, status: 'canceled' });
+  }
+
+  if (paymentStatus !== 'succeeded') {
+    return jsonResponse(200, { ok: true, oid: order.oid, status: 'pending' });
+  }
+
+  // Сверка суммы/валюты и привязки metadata к заказу — до выдачи лицензии.
+  if (
+    Number(payment.amountKop) !== Number(order.amount) ||
+    String(payment.currency || '') !== config.currency ||
+    (payment.oid && String(payment.oid) !== order.oid) ||
+    (payment.dev && String(payment.dev) !== order.dev)
+  ) {
+    console.error(JSON.stringify({ level: 'error', kind: 'status.payment_mismatch' }));
+    throw new HttpError(409, 'payment_mismatch');
+  }
+  if (!hasSigningKey()) throw new HttpError(503, 'signing_unavailable');
+
+  const now = Date.now();
+  const activation = await repo.allocateActivation(order.oid, order.dev, now, {
+    limit: config.maxActivations,
+    cooldownMs: config.reissueCooldownMs,
+  });
+  if (!activation.ok) {
+    console.error(JSON.stringify({ level: 'error', kind: 'status.activation_failed' }));
+    throw new HttpError(409, 'activation_failed');
+  }
+  order.status = 'succeeded';
+  order.issuedAt = now;
+  if (payment.paymentId) order.paymentId = String(payment.paymentId);
+  await repo.updateOrder(order);
+  const license = signLicense({ dev: order.dev, oid: order.oid, iat: now });
+  return jsonResponse(200, {
+    ok: true,
+    oid: order.oid,
+    status: 'succeeded',
+    plan: order.plan,
+    dev: order.dev,
+    license,
+    iat: now,
+    issued_at: now,
+  });
+}
+
 module.exports = {
   handleOrderCreate,
+  handleOrderStatus,
   paymentReturnUrl,
   orderResponse,
 };
