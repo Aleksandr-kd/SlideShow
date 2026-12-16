@@ -36,6 +36,10 @@
 # полный декод. Поэтому имя и нативный метод фиксируем.
 -keep class com.example.slideshow.image.HeifThumbNative { *; }
 
+# Лицензии: классы проверяются по фиксированным именам/логике, R8 не должен
+# их выкидывать или ломать reflective-доступ к ресурсу ключа (R.raw.license_pub).
+-keep class com.example.slideshow.license.** { *; }
+
 # MyTracker SDK
 -keep class com.my.tracker.** { *; }
 -dontwarn com.my.tracker.**
