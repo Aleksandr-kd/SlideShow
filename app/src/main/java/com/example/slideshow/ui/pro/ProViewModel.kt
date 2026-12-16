@@ -27,7 +27,9 @@ import kotlinx.coroutines.withContext
 /** Разовое уведомление экрана Pro, локализуется в UI. */
 enum class ProNotice {
     PAYMENT_CANCELED,
-    RESTORED
+    RESTORED,
+    PROMO_ACTIVATED,
+    PROMO_ALREADY
 }
 
 /** Ошибка экрана Pro, локализуется в UI. */
@@ -43,6 +45,10 @@ enum class ProError {
     RESTORE_LIMIT,
     RESTORE_COOLDOWN,
     RESTORE_INVALID,
+    PROMO_NOT_FOUND,
+    PROMO_EXPIRED,
+    PROMO_LIMIT,
+    PROMO_INVALID,
     GENERIC
 }
 
@@ -63,6 +69,9 @@ data class ProUiState(
     // Восстановление по номеру заказа (блок 59.5).
     val restoreInput: String = "",
     val restoring: Boolean = false,
+    // Промокод (блок 59.6).
+    val promoInput: String = "",
+    val redeemingPromo: Boolean = false,
     val error: ProError? = null
 )
 
@@ -260,6 +269,77 @@ class ProViewModel(
         }
     }
 
+    /** Ввод промокода: верхний регистр, без пробелов, максимум 32 символа. */
+    fun setPromoInput(value: String) {
+        val normalized = value.uppercase().filter { !it.isWhitespace() }.take(32)
+        _uiState.update { it.copy(promoInput = normalized) }
+    }
+
+    /** `POST /promo` → лицензия Pro (блок 59.6). */
+    fun redeemPromo() {
+        if (_uiState.value.redeemingPromo) return
+        val code = _uiState.value.promoInput.trim().uppercase()
+        if (code.isEmpty()) return
+        _uiState.update { it.copy(redeemingPromo = true, error = null) }
+        viewModelScope.launch {
+            val result = withContext(Dispatchers.IO) { licenseApi.redeemPromo(devCode, code) }
+            when (result) {
+                is ApiResult.Ok -> {
+                    if (licenseRepository.saveLicense(result.value.license) != null) {
+                        withContext(Dispatchers.IO) { markPromo(result.value.oid) }
+                        _uiState.update {
+                            it.copy(
+                                redeemingPromo = false,
+                                promoInput = "",
+                                notice = if (result.value.restored) {
+                                    ProNotice.PROMO_ALREADY
+                                } else {
+                                    ProNotice.PROMO_ACTIVATED
+                                }
+                            )
+                        }
+                    } else {
+                        _uiState.update {
+                            it.copy(redeemingPromo = false, error = ProError.LICENSE)
+                        }
+                    }
+                }
+                is ApiResult.Failure -> {
+                    _uiState.update {
+                        it.copy(redeemingPromo = false, error = mapPromoError(result.code))
+                    }
+                }
+            }
+        }
+    }
+
+    private suspend fun markPromo(oid: String) {
+        settingsRepository.updatePurchases { list ->
+            if (list.any { it.oid == oid }) {
+                list
+            } else {
+                val now = System.currentTimeMillis()
+                list + PurchaseRecord(
+                    oid = oid,
+                    createdAt = now,
+                    paidAt = now,
+                    status = STATUS_PROMO,
+                    amountRub = "0.00"
+                )
+            }
+        }
+    }
+
+    private fun mapPromoError(code: String?): ProError = when (code) {
+        null -> ProError.NETWORK
+        "promo_not_found" -> ProError.PROMO_NOT_FOUND
+        "promo_expired" -> ProError.PROMO_EXPIRED
+        "promo_limit_reached" -> ProError.PROMO_LIMIT
+        "invalid_promo" -> ProError.PROMO_INVALID
+        "rate_limited" -> ProError.RATE_LIMITED
+        else -> ProError.GENERIC
+    }
+
     private suspend fun markRestored(oid: String) {
         settingsRepository.updatePurchases { list ->
             val existing = list.firstOrNull { it.oid == oid }
@@ -400,5 +480,6 @@ class ProViewModel(
         const val STATUS_SUCCEEDED = "succeeded"
         const val STATUS_CANCELED = "canceled"
         const val STATUS_RESTORED = "restored"
+        const val STATUS_PROMO = "promo"
     }
 }

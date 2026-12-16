@@ -141,6 +141,15 @@ fun ProScreen(
                 )
             }
 
+            if (!isPro) {
+                PromoCard(
+                    value = uiState.promoInput,
+                    busy = uiState.redeemingPromo,
+                    onValueChange = viewModel::setPromoInput,
+                    onRedeem = viewModel::redeemPromo
+                )
+            }
+
             if (uiState.purchases.isNotEmpty()) {
                 PurchasesCard(
                     purchases = uiState.purchases,
@@ -197,6 +206,8 @@ fun ProScreen(
                         when (notice) {
                             ProNotice.PAYMENT_CANCELED -> R.string.pro_payment_canceled_title
                             ProNotice.RESTORED -> R.string.pro_restore_success_title
+                            ProNotice.PROMO_ACTIVATED -> R.string.pro_promo_success_title
+                            ProNotice.PROMO_ALREADY -> R.string.pro_promo_already_title
                         }
                     )
                 )
@@ -207,6 +218,8 @@ fun ProScreen(
                         when (notice) {
                             ProNotice.PAYMENT_CANCELED -> R.string.pro_payment_canceled_message
                             ProNotice.RESTORED -> R.string.pro_restore_success_message
+                            ProNotice.PROMO_ACTIVATED -> R.string.pro_promo_success_message
+                            ProNotice.PROMO_ALREADY -> R.string.pro_promo_already_message
                         }
                     )
                 )
@@ -494,6 +507,61 @@ private fun RestoreCard(
 }
 
 @Composable
+private fun PromoCard(
+    value: String,
+    busy: Boolean,
+    onValueChange: (String) -> Unit,
+    onRedeem: () -> Unit
+) {
+    Surface(
+        shape = RoundedCornerShape(20.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Text(
+                text = stringResource(R.string.pro_promo_title),
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold
+            )
+            Text(
+                text = stringResource(R.string.pro_promo_message),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            OutlinedTextField(
+                value = value,
+                onValueChange = onValueChange,
+                label = { Text(stringResource(R.string.pro_promo_hint)) },
+                singleLine = true,
+                enabled = !busy,
+                modifier = Modifier.fillMaxWidth()
+            )
+            Button(
+                onClick = onRedeem,
+                enabled = !busy && value.isNotBlank(),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                if (busy) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(20.dp),
+                        strokeWidth = 2.dp,
+                        color = MaterialTheme.colorScheme.onPrimary
+                    )
+                    Spacer(Modifier.width(10.dp))
+                    Text(stringResource(R.string.pro_promo_redeeming))
+                } else {
+                    Text(stringResource(R.string.pro_promo_button))
+                }
+            }
+        }
+    }
+}
+
+@Composable
 private fun PurchasesCard(
     purchases: List<PurchaseRecord>,
     onSendEmail: (PurchaseRecord) -> Unit
@@ -637,6 +705,10 @@ private fun ProError.message(): String = stringResource(
         ProError.RESTORE_LIMIT -> R.string.pro_restore_error_limit
         ProError.RESTORE_COOLDOWN -> R.string.pro_restore_error_cooldown
         ProError.RESTORE_INVALID -> R.string.pro_restore_error_invalid
+        ProError.PROMO_NOT_FOUND -> R.string.pro_promo_error_not_found
+        ProError.PROMO_EXPIRED -> R.string.pro_promo_error_expired
+        ProError.PROMO_LIMIT -> R.string.pro_promo_error_limit
+        ProError.PROMO_INVALID -> R.string.pro_promo_error_invalid
         ProError.GENERIC -> R.string.pro_error_generic
     }
 )

@@ -163,6 +163,27 @@ class LicenseApi(
         }
     }
 
+    /**
+     * `POST /promo` — активация промокода (модерация RuStore, обзоры).
+     * Повторный ввод на этом же `dev` возвращает `restored=true` без списания лимита.
+     */
+    fun redeemPromo(dev: String, code: String): ApiResult<LicenseGrant> {
+        val body = JSONObject().put("dev", dev).put("code", code).toString()
+        return requestApi("/promo", method = "POST", body = body) { json ->
+            val license = json.optString("license", "")
+            val orderId = json.optString("oid", "")
+            if (license.isEmpty() || orderId.isEmpty()) {
+                null
+            } else {
+                LicenseGrant(
+                    oid = orderId,
+                    license = license,
+                    restored = json.optBoolean("restored", false)
+                )
+            }
+        }
+    }
+
     private fun encodeQuery(value: String): String = runCatching {
         java.net.URLEncoder.encode(value, "UTF-8")
     }.getOrDefault(value)
