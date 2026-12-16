@@ -3,6 +3,7 @@ package com.example.slideshow.ui.pro
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.widget.Toast
 import androidx.browser.customtabs.CustomTabsIntent
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -25,6 +26,7 @@ import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
@@ -32,6 +34,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -40,11 +43,16 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
@@ -52,6 +60,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.slideshow.R
 import com.example.slideshow.license.LicenseState
 import com.example.slideshow.model.PendingOrder
+import com.example.slideshow.model.PurchaseRecord
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -68,6 +77,8 @@ fun ProScreen(
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
+    // Покупка, для которой открыт диалог «Отправить на email» (блок 59.4).
+    var emailRecord by remember { mutableStateOf<PurchaseRecord?>(null) }
 
     // Возврат из Custom Tabs: опрашиваем /status и активируем Pro без перезапуска.
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { viewModel.onResume() }
@@ -121,6 +132,13 @@ fun ProScreen(
                 )
             }
 
+            if (uiState.purchases.isNotEmpty()) {
+                PurchasesCard(
+                    purchases = uiState.purchases,
+                    onSendEmail = { emailRecord = it }
+                )
+            }
+
             Text(
                 text = stringResource(R.string.pro_dev_code, uiState.devCode),
                 style = MaterialTheme.typography.bodySmall,
@@ -143,6 +161,20 @@ fun ProScreen(
                 TextButton(onClick = viewModel::dismissError) {
                     Text(stringResource(R.string.action_ok))
                 }
+            }
+        )
+    }
+
+    emailRecord?.let { record ->
+        EmailDialog(
+            record = record,
+            onDismiss = { emailRecord = null },
+            onSend = { email ->
+                val sent = sendPurchaseEmail(context, record, email)
+                if (!sent) {
+                    Toast.makeText(context, R.string.pro_email_no_app, Toast.LENGTH_SHORT).show()
+                }
+                emailRecord = null
             }
         )
     }
@@ -393,6 +425,136 @@ private fun PendingOrderCard(
             }
         }
     }
+}
+
+@Composable
+private fun PurchasesCard(
+    purchases: List<PurchaseRecord>,
+    onSendEmail: (PurchaseRecord) -> Unit
+) {
+    Surface(
+        shape = RoundedCornerShape(20.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Text(
+                text = stringResource(R.string.pro_purchases_title),
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold
+            )
+            purchases.forEach { record ->
+                PurchaseRow(record = record, onSendEmail = onSendEmail)
+            }
+        }
+    }
+}
+
+@Composable
+private fun PurchaseRow(
+    record: PurchaseRecord,
+    onSendEmail: (PurchaseRecord) -> Unit
+) {
+    val date = formatDate(record.paidAt.takeIf { it > 0L } ?: record.createdAt)
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = stringResource(R.string.pro_order_number, record.oid),
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.Medium
+            )
+            Text(
+                text = date + " · " + stringResource(purchaseStatusLabel(record.status)),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        if (record.status == ProViewModel.STATUS_SUCCEEDED) {
+            TextButton(onClick = { onSendEmail(record) }) {
+                Text(stringResource(R.string.pro_send_email))
+            }
+        }
+    }
+}
+
+@Composable
+private fun EmailDialog(
+    record: PurchaseRecord,
+    onDismiss: () -> Unit,
+    onSend: (String) -> Unit
+) {
+    var email by remember(record.oid) { mutableStateOf("") }
+    var consent by remember(record.oid) { mutableStateOf(false) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.pro_email_dialog_title)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    text = stringResource(R.string.pro_email_dialog_message, record.oid),
+                    style = MaterialTheme.typography.bodyMedium
+                )
+                OutlinedTextField(
+                    value = email,
+                    onValueChange = { email = it },
+                    label = { Text(stringResource(R.string.pro_email_hint)) },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Checkbox(checked = consent, onCheckedChange = { consent = it })
+                    Text(
+                        text = stringResource(R.string.pro_email_consent),
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = { onSend(email.trim()) },
+                enabled = email.isNotBlank() && consent
+            ) {
+                Text(stringResource(R.string.pro_email_send))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(stringResource(R.string.action_cancel))
+            }
+        }
+    )
+}
+
+private fun purchaseStatusLabel(status: String): Int = when (status) {
+    ProViewModel.STATUS_SUCCEEDED -> R.string.pro_purchase_status_succeeded
+    ProViewModel.STATUS_CANCELED -> R.string.pro_purchase_status_canceled
+    "restored" -> R.string.pro_purchase_status_restored
+    "promo" -> R.string.pro_purchase_status_promo
+    else -> R.string.pro_purchase_status_pending
+}
+
+/**
+ * Открывает системный почтовый клиент с готовым письмом (блок 59.4).
+ * Приложение не отправляет и не хранит email — письмо уходит из почтового
+ * клиента пользователя; SMTP-доставка сервером — блок 60.
+ */
+private fun sendPurchaseEmail(context: Context, record: PurchaseRecord, email: String): Boolean {
+    val date = formatDate(record.paidAt.takeIf { it > 0L } ?: record.createdAt)
+    val subject = context.getString(R.string.pro_email_subject, record.oid)
+    val body = context.getString(R.string.pro_email_body, record.oid, date)
+    val intent = Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:" + Uri.encode(email))).apply {
+        putExtra(Intent.EXTRA_SUBJECT, subject)
+        putExtra(Intent.EXTRA_TEXT, body)
+    }
+    return runCatching { context.startActivity(intent) }.isSuccess
 }
 
 @Composable

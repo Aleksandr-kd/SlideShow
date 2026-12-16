@@ -19,6 +19,7 @@ import com.example.slideshow.model.SlideshowSession
 import com.example.slideshow.model.StartButtonPosition
 import com.example.slideshow.model.ThemeMode
 import com.example.slideshow.model.PendingOrder
+import com.example.slideshow.model.PurchaseRecord
 import com.example.slideshow.model.TrialInfo
 import com.example.slideshow.model.TransitionMode
 import com.example.slideshow.model.SpeedPolicy
@@ -86,6 +87,9 @@ class SettingsRepository(private val context: Context) {
         // Неоплаченный заказ (блоки 59.2, 59.3): JSON {oid, pay_url, amount_rub, created_at}.
         // Хранится до подтверждения оплаты; при перезапуске по нему проверяется /status.
         val PENDING_ORDER = stringPreferencesKey("pending_order")
+
+        // «Мои покупки» (блок 59.4): JSON-массив записей, новые сверху.
+        val PURCHASES = stringPreferencesKey("purchases")
     }
 
     val settings: Flow<Settings> = context.dataStore.data
@@ -247,6 +251,9 @@ class SettingsRepository(private val context: Context) {
         // FE-M5: границы живут в SpeedPolicy, здесь оставлены алиасы для совместимости.
         const val MIN_SPEED_MS = SpeedPolicy.MIN_MS
         const val MAX_SPEED_MS = SpeedPolicy.MAX_MS
+
+        // «Мои покупки» (блок 59.4): не даём списку расти бесконечно.
+        private const val MAX_PURCHASES = 20
     }
 
     // ---- Сессия слайд-шоу (для «продолжить с того места») ----
@@ -381,6 +388,75 @@ class SettingsRepository(private val context: Context) {
 
     suspend fun clearPendingOrder() {
         context.dataStore.edit { it.remove(Keys.PENDING_ORDER) }
+    }
+
+    // ---- Мои покупки (блок 59.4) ----
+
+    val purchases: Flow<List<PurchaseRecord>> = context.dataStore.data
+        .catch { e -> if (e is IOException) emit(emptyPreferences()) else throw e }
+        .map { it.readPurchases() }
+
+    suspend fun getPurchases(): List<PurchaseRecord> = try {
+        context.dataStore.data.first().readPurchases()
+    } catch (e: Exception) {
+        emptyList()
+    }
+
+    /**
+     * Атомарно меняет список покупок в одной транзакции DataStore: без
+     * read-modify-write гонок между параллельными обновлениями статуса.
+     */
+    suspend fun updatePurchases(transform: (List<PurchaseRecord>) -> List<PurchaseRecord>) {
+        context.dataStore.edit { prefs ->
+            val updated = transform(prefs.readPurchases())
+                .sortedByDescending { maxOf(it.paidAt, it.createdAt) }
+                .take(MAX_PURCHASES)
+            prefs[Keys.PURCHASES] = serializePurchases(updated)
+        }
+    }
+
+    suspend fun upsertPurchase(record: PurchaseRecord) {
+        updatePurchases { list ->
+            list.filterNot { it.oid == record.oid } + record
+        }
+    }
+
+    private fun androidx.datastore.preferences.core.Preferences.readPurchases(): List<PurchaseRecord> {
+        val raw = this[Keys.PURCHASES] ?: return emptyList()
+        return runCatching {
+            val arr = JSONArray(raw)
+            buildList {
+                for (i in 0 until arr.length()) {
+                    val item = arr.optJSONObject(i) ?: continue
+                    val oid = item.optString("oid", "")
+                    if (oid.isEmpty()) continue
+                    add(
+                        PurchaseRecord(
+                            oid = oid,
+                            createdAt = item.optLong("created_at", 0L),
+                            paidAt = item.optLong("paid_at", 0L),
+                            status = item.optString("status", ""),
+                            amountRub = item.optString("amount_rub", "499.00")
+                        )
+                    )
+                }
+            }
+        }.getOrDefault(emptyList())
+    }
+
+    private fun serializePurchases(list: List<PurchaseRecord>): String {
+        val arr = JSONArray()
+        for (item in list) {
+            arr.put(
+                JSONObject()
+                    .put("oid", item.oid)
+                    .put("created_at", item.createdAt)
+                    .put("paid_at", item.paidAt)
+                    .put("status", item.status)
+                    .put("amount_rub", item.amountRub)
+            )
+        }
+        return arr.toString()
     }
 
     private fun androidx.datastore.preferences.core.Preferences.readPendingOrder(): PendingOrder? {

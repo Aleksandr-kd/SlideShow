@@ -10,6 +10,7 @@ import com.example.slideshow.license.LicenseApi
 import com.example.slideshow.license.LicenseRepository
 import com.example.slideshow.license.LicenseState
 import com.example.slideshow.model.PendingOrder
+import com.example.slideshow.model.PurchaseRecord
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -50,6 +51,8 @@ data class ProUiState(
     // Идёт опрос /status после возврата из оплаты.
     val polling: Boolean = false,
     val notice: ProNotice? = null,
+    // «Мои покупки» (блок 59.4): номер заказа, дата, статус.
+    val purchases: List<PurchaseRecord> = emptyList(),
     val error: ProError? = null
 )
 
@@ -77,6 +80,9 @@ class ProViewModel(
         licenseRepository.state
             .onEach { state -> _uiState.update { it.copy(licenseState = state) } }
             .launchIn(viewModelScope)
+        settingsRepository.purchases
+            .onEach { list -> _uiState.update { it.copy(purchases = list) } }
+            .launchIn(viewModelScope)
         loadPendingOrder()
     }
 
@@ -94,6 +100,19 @@ class ProViewModel(
                 return@launch
             }
             _uiState.update { it.copy(pendingOrder = pending) }
+            if (_uiState.value.purchases.none { it.oid == pending.oid }) {
+                withContext(Dispatchers.IO) {
+                    settingsRepository.upsertPurchase(
+                        PurchaseRecord(
+                            oid = pending.oid,
+                            createdAt = pending.createdAt,
+                            paidAt = 0L,
+                            status = STATUS_PENDING,
+                            amountRub = pending.amountRub
+                        )
+                    )
+                }
+            }
             val result = withContext(Dispatchers.IO) { licenseApi.orderStatus(pending.oid) }
             handleStatus(result)
         }
@@ -118,7 +137,18 @@ class ProViewModel(
                         amountRub = result.value.amountRub,
                         createdAt = System.currentTimeMillis()
                     )
-                    withContext(Dispatchers.IO) { settingsRepository.savePendingOrder(order) }
+                    withContext(Dispatchers.IO) {
+                        settingsRepository.savePendingOrder(order)
+                        settingsRepository.upsertPurchase(
+                            PurchaseRecord(
+                                oid = order.oid,
+                                createdAt = order.createdAt,
+                                paidAt = 0L,
+                                status = STATUS_PENDING,
+                                amountRub = order.amountRub
+                            )
+                        )
+                    }
                     _uiState.update {
                         it.copy(
                             buying = false,
@@ -206,7 +236,12 @@ class ProViewModel(
                 "succeeded" -> {
                     val raw = result.value.license
                     if (raw != null && licenseRepository.saveLicense(raw) != null) {
-                        withContext(Dispatchers.IO) { settingsRepository.clearPendingOrder() }
+                        val paidAt = result.value.issuedAt.takeIf { it > 0L }
+                            ?: System.currentTimeMillis()
+                        withContext(Dispatchers.IO) {
+                            settingsRepository.clearPendingOrder()
+                            updatePurchaseStatus(oid = result.value.oid, status = STATUS_SUCCEEDED, paidAt = paidAt)
+                        }
                         _uiState.update {
                             it.copy(pendingOrder = null, polling = false, error = null)
                         }
@@ -218,7 +253,10 @@ class ProViewModel(
                     return true
                 }
                 "canceled" -> {
-                    withContext(Dispatchers.IO) { settingsRepository.clearPendingOrder() }
+                    withContext(Dispatchers.IO) {
+                        settingsRepository.clearPendingOrder()
+                        updatePurchaseStatus(oid = result.value.oid, status = STATUS_CANCELED, paidAt = 0L)
+                    }
                     _uiState.update {
                         it.copy(pendingOrder = null, notice = ProNotice.PAYMENT_CANCELED)
                     }
@@ -252,6 +290,24 @@ class ProViewModel(
         super.onCleared()
     }
 
+    /**
+     * Меняет статус записи в «Моих покупках», сохраняя дату заказа и сумму
+     * (upsert не должен переписывать createdAt текущим временем).
+     */
+    private suspend fun updatePurchaseStatus(oid: String, status: String, paidAt: Long) {
+        settingsRepository.updatePurchases { list ->
+            val existing = list.firstOrNull { it.oid == oid }
+            val record = PurchaseRecord(
+                oid = oid,
+                createdAt = existing?.createdAt ?: System.currentTimeMillis(),
+                paidAt = paidAt,
+                status = status,
+                amountRub = existing?.amountRub ?: "499.00"
+            )
+            list.filterNot { it.oid == oid } + record
+        }
+    }
+
     private fun mapOrderError(code: String?): ProError = when (code) {
         null -> ProError.NETWORK
         "rate_limited" -> ProError.RATE_LIMITED
@@ -262,5 +318,9 @@ class ProViewModel(
     companion object {
         const val POLL_INTERVAL_MS = 2_000L
         const val POLL_TIMEOUT_MS = 90_000L
+
+        const val STATUS_PENDING = "pending"
+        const val STATUS_SUCCEEDED = "succeeded"
+        const val STATUS_CANCELED = "canceled"
     }
 }

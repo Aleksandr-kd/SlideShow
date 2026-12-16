@@ -11,3 +11,16 @@ data class PendingOrder(
     val amountRub: String,
     val createdAt: Long
 )
+
+/**
+ * Запись в «Моих покупках» (блок 59.4): номер заказа, даты и статус.
+ * Ведётся локально на устройстве — серверного списка заказов по `dev` нет.
+ */
+data class PurchaseRecord(
+    val oid: String,
+    val createdAt: Long,
+    val paidAt: Long,
+    // pending / succeeded / canceled / restored / promo
+    val status: String,
+    val amountRub: String
+)
