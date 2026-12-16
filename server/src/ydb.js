@@ -1,0 +1,144 @@
+'use strict';
+
+const ydb = require('ydb-sdk');
+const { Driver, getCredentialsFromEnv, TypedValues } = ydb;
+const { config } = require('./config');
+
+let driverPromise = null;
+let driverInstance = null;
+
+function createDriver() {
+  if (!config.ydbEndpoint || !config.ydbDatabase) {
+    throw new Error('YDB_ENDPOINT and YDB_DATABASE are required');
+  }
+  const driver = new Driver({
+    endpoint: config.ydbEndpoint,
+    database: config.ydbDatabase,
+    authService: getCredentialsFromEnv(),
+  });
+  driverInstance = driver;
+  return driver;
+}
+
+async function getDriver() {
+  if (!driverPromise) {
+    driverPromise = (async () => {
+      const driver = createDriver();
+      const ready = await driver.ready(10000);
+      if (!ready) throw new Error('YDB driver is not ready');
+      return driver;
+    })().catch((err) => {
+      driverPromise = null;
+      throw err;
+    });
+  }
+  return driverPromise;
+}
+
+async function closeDriver() {
+  const driver = driverInstance;
+  driverInstance = null;
+  driverPromise = null;
+  if (driver) {
+    try {
+      await driver.destroy();
+    } catch (_) {
+      // закрытие сессии при завершении скрипта не критично
+    }
+  }
+}
+
+/** Префикс "$" для параметров Query Service и типизация значений. */
+function bindParams(params) {
+  const out = {};
+  for (const [key, value] of Object.entries(params || {})) {
+    const name = key.startsWith('$') ? key : `$${key}`;
+    out[name] = toTyped(value);
+  }
+  return out;
+}
+
+function toTyped(value) {
+  if (value && typeof value === 'object' && value.__typed) return value.value;
+  if (typeof value === 'boolean') return TypedValues.bool(value);
+  if (typeof value === 'number' && Number.isInteger(value)) return TypedValues.int64(value);
+  if (typeof value === 'string') return TypedValues.utf8(value);
+  throw new Error('Unsupported YDB parameter type');
+}
+
+/** Помечает значение как уже типизированное (для uint32/optional и т.п.). */
+function typed(value) {
+  return { __typed: true, value };
+}
+
+async function collectRows(res) {
+  const rows = [];
+  for await (const resultSet of res.resultSets) {
+    for await (const row of resultSet.rows) {
+      rows.push(normalizeRow(row));
+    }
+  }
+  if (res.opFinished) await res.opFinished;
+  return rows;
+}
+
+function normalizeRow(row) {
+  const out = {};
+  for (const [key, value] of Object.entries(row || {})) {
+    if (value && typeof value === 'object' && typeof value.toNumber === 'function') {
+      out[key] = value.toNumber();
+    } else if (typeof value === 'bigint') {
+      out[key] = Number(value);
+    } else {
+      out[key] = value;
+    }
+  }
+  return out;
+}
+
+/** Один запрос (с автотранзакцией для изменений). */
+async function execute(text, params, options = {}) {
+  const driver = await getDriver();
+  const { transaction = false, idempotent = false } = options;
+  return driver.queryClient.do({
+    idempotent,
+    fn: async (session) => {
+      const args = {
+        text,
+        parameters: bindParams(params),
+      };
+      if (transaction) {
+        args.txControl = { beginTx: { serializableReadWrite: {} }, commitTx: true };
+      }
+      const res = await session.execute(args);
+      return collectRows(res);
+    },
+  });
+}
+
+/**
+ * Транзакция: fn получает exec(text, params), который выполняет запросы
+ * в рамках одной сериализуемой транзакции. Возврат fn фиксирует транзакцию.
+ */
+async function withTransaction(fn) {
+  const driver = await getDriver();
+  return driver.queryClient.doTx({
+    fn: async (session) => {
+      const exec = async (text, params) => {
+        const res = await session.execute({
+          text,
+          parameters: bindParams(params),
+        });
+        return collectRows(res);
+      };
+      return fn(exec);
+    },
+  });
+}
+
+async function healthCheck() {
+  const rows = await execute('SELECT 1 AS ok;');
+  return rows.length === 1 && Number(rows[0].ok) === 1;
+}
+
+module.exports = { execute, withTransaction, healthCheck, closeDriver, typed, ydb };
