@@ -14,6 +14,9 @@ import com.example.slideshow.data.MusicRepository
 import com.example.slideshow.data.SettingsRepository
 import com.example.slideshow.data.ThumbnailCache
 import com.example.slideshow.image.HeicDecoder
+import com.example.slideshow.license.DeviceIdentity
+import com.example.slideshow.license.LicenseRepository
+import com.example.slideshow.license.LicenseVerifier
 import com.my.tracker.MyTracker
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -31,6 +34,15 @@ class SlideShowApplication : Application(), ImageLoaderFactory {
     val imageRepository: ImageRepository by lazy { ImageRepository(this, thumbnailCache) }
     val musicRepository: MusicRepository by lazy { MusicRepository(this, settingsRepository) }
     val musicController: MusicController by lazy { MusicController(this) }
+    val licenseRepository: LicenseRepository by lazy {
+        LicenseRepository(
+            settingsRepository = settingsRepository,
+            verifier = LicenseVerifier.fromResources(this),
+            expectedPackage = packageName,
+            expectedDev = DeviceIdentity.get(this),
+            scope = appScope
+        )
+    }
 
     override fun onCreate() {
         super.onCreate()
