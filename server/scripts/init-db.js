@@ -19,6 +19,7 @@ const DDL = [
     pay_url Utf8,
     created_at Int64 NOT NULL,
     issued_at Int64,
+    expires_at Int64,
     revoked Bool NOT NULL,
     email Utf8,
     PRIMARY KEY (oid)
@@ -30,6 +31,7 @@ const DDL = [
     status Utf8 NOT NULL,
     plan Utf8 NOT NULL,
     amount Int64 NOT NULL,
+    expires_at Int64 NOT NULL,
     PRIMARY KEY (dev, created_at, oid)
   )`,
   `CREATE TABLE IF NOT EXISTS orders_by_email (
@@ -77,11 +79,26 @@ const DDL = [
   )`,
 ];
 
+// Миграции для уже созданных таблиц: годовая модель Pro добавила expires_at.
+// Ошибка «колонка уже есть» на повторном запуске — штатная, пропускаем.
+const MIGRATIONS = [
+  'ALTER TABLE orders ADD COLUMN expires_at Int64;',
+  'ALTER TABLE orders_by_dev ADD COLUMN expires_at Int64;',
+];
+
 async function main() {
   for (const ddl of DDL) {
     const name = (ddl.match(/CREATE TABLE IF NOT EXISTS (\w+)/) || [])[1];
     await execute(ddl);
     console.log(`ok: ${name}`);
+  }
+  for (const migration of MIGRATIONS) {
+    try {
+      await execute(migration);
+      console.log('ok: migration');
+    } catch (err) {
+      console.log('skip: migration (already applied)');
+    }
   }
 }
 

@@ -18,6 +18,8 @@ function normalizeOrder(row) {
     payUrl: String(row.pay_url || ''),
     createdAt: Number(row.created_at || 0),
     issuedAt: row.issued_at === null || row.issued_at === undefined ? 0 : Number(row.issued_at),
+    // 0 — бессрочная лицензия (старые выдачи до годовой модели).
+    expiresAt: row.expires_at === null || row.expires_at === undefined ? 0 : Number(row.expires_at),
     revoked: row.revoked === true || row.revoked === 'true',
     email: String(row.email || ''),
   };
@@ -32,7 +34,7 @@ function normalizeActivation(row) {
   };
 }
 
-const ORDER_COLUMNS = 'oid, dev, plan, amount, status, payment_id, pay_url, created_at, issued_at, revoked, email';
+const ORDER_COLUMNS = 'oid, dev, plan, amount, status, payment_id, pay_url, created_at, issued_at, expires_at, revoked, email';
 
 function orderParams(order) {
   return {
@@ -45,6 +47,7 @@ function orderParams(order) {
     pay_url: order.payUrl || '',
     created_at: order.createdAt,
     issued_at: order.issuedAt || 0,
+    expires_at: order.expiresAt || 0,
     revoked: !!order.revoked,
     email: order.email || '',
   };
@@ -52,12 +55,12 @@ function orderParams(order) {
 
 const UPSERT_ORDER = `
 UPSERT INTO orders (${ORDER_COLUMNS})
-VALUES ($oid, $dev, $plan, $amount, $status, $payment_id, $pay_url, $created_at, $issued_at, $revoked, $email);
+VALUES ($oid, $dev, $plan, $amount, $status, $payment_id, $pay_url, $created_at, $issued_at, $expires_at, $revoked, $email);
 `;
 
 const UPSERT_ORDER_BY_DEV = `
-UPSERT INTO orders_by_dev (dev, created_at, oid, status, plan, amount)
-VALUES ($dev, $created_at, $oid, $status, $plan, $amount);
+UPSERT INTO orders_by_dev (dev, created_at, oid, status, plan, amount, expires_at)
+VALUES ($dev, $created_at, $oid, $status, $plan, $amount, $expires_at);
 `;
 
 const UPSERT_ORDER_BY_EMAIL = `
@@ -108,7 +111,7 @@ async function updateOrder(order) {
 /** Последние заказы устройства (для идемпотентности /order и списка покупок). */
 async function findRecentOrdersByDev(dev, limit = 10) {
   const rows = await execute(
-    `SELECT oid, status, plan, amount, created_at FROM orders_by_dev
+    `SELECT oid, status, plan, amount, created_at, expires_at FROM orders_by_dev
      WHERE dev = $dev ORDER BY created_at DESC LIMIT ${Number(limit) | 0};`,
     { dev }
   );
@@ -118,7 +121,22 @@ async function findRecentOrdersByDev(dev, limit = 10) {
     plan: String(r.plan || ''),
     amount: Number(r.amount || 0),
     createdAt: Number(r.created_at || 0),
+    expiresAt: r.expires_at === null || r.expires_at === undefined ? 0 : Number(r.expires_at),
   }));
+}
+
+/**
+ * Максимальный срок Pro на устройстве среди уже оплаченных заказов.
+ * Нужен для продления от даты окончания: второй платёж добавляет год к
+ * текущему сроку, а не начинает новый период с даты оплаты.
+ */
+async function maxExpiresAtForDev(dev) {
+  const rows = await execute(
+    `SELECT MAX(expires_at) AS max_exp FROM orders_by_dev
+     WHERE dev = $dev AND status = 'succeeded';`,
+    { dev }
+  );
+  return rows.length ? Number(rows[0].max_exp || 0) : 0;
 }
 
 async function findLatestOrderByEmail(email) {
@@ -238,7 +256,7 @@ async function createPromo({ code, maxActivations, createdAt, expiresAt }) {
  * Активация промокода: атомарно проверяет лимит/срок, идемпотентность по dev,
  * создаёт заказ (amount=0, succeeded) и запись promo_activations.
  */
-async function redeemPromo({ code, dev, newOid, now }) {
+async function redeemPromo({ code, dev, newOid, now, expiresAt = 0 }) {
   return withTransaction(async (exec) => {
     const promoRows = await exec(
       'SELECT code, max_activations, activations_count, created_at, expires_at FROM promos WHERE code = $code;',
@@ -279,6 +297,7 @@ async function redeemPromo({ code, dev, newOid, now }) {
       payUrl: '',
       createdAt: now,
       issuedAt: now,
+      expiresAt,
       revoked: false,
       email: '',
     };
@@ -355,4 +374,5 @@ module.exports = {
   redeemPromo,
   hitRateLimit,
   normalizeOrder,
+  maxExpiresAtForDev,
 };

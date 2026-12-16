@@ -3,6 +3,8 @@
 Yandex Cloud Functions (Node.js 22) + YDB Serverless. Эндпоинты: `/ping`, `/time`,
 `/trial/start`, `/order`, `/status`, `/license/reissue`, `/promo`, `/entitlement`, `/health`.
 Оплата — ЮKassa (или `PAYMENT_PROVIDER=mock` до готовности тестового магазина).
+Pro — на 12 месяцев с ручным продлением: повторная оплата добавляет период
+к текущей дате окончания (две оплаты подряд = два года), автоплатежей нет.
 
 ## Переменные окружения функции
 
@@ -20,6 +22,7 @@ Yandex Cloud Functions (Node.js 22) + YDB Serverless. Эндпоинты: `/ping
 | `PUBLIC_API_URL` | внешний URL API Gateway (для `return_url` и mock-оплаты) |
 | `PAYMENT_RETURN_URL` | URL возврата после оплаты (по умолчанию `PUBLIC_API_URL/pay/return`) |
 | `PRICE_KOP` | цена в копейках, по умолчанию `49900` (499 ₽) |
+| `PRO_PERIOD_DAYS` | срок Pro в днях, по умолчанию `365`; продление от даты окончания |
 | `RATE_LIMIT_DISABLED` | `1` только для локальных тестов |
 
 ## Созданная инфраструктура (Yandex Cloud)

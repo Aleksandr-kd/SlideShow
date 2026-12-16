@@ -132,7 +132,12 @@ async function handleOrderStatus(event) {
   if (order.status === 'succeeded') {
     if (!hasSigningKey()) throw new HttpError(503, 'signing_unavailable');
     const now = Date.now();
-    const license = signLicense({ dev: order.dev, oid: order.oid, iat: now });
+    const license = signLicense({
+      dev: order.dev,
+      oid: order.oid,
+      iat: now,
+      expiresAt: order.expiresAt,
+    });
     return jsonResponse(200, {
       ok: true,
       oid: order.oid,
@@ -142,6 +147,7 @@ async function handleOrderStatus(event) {
       license,
       iat: now,
       issued_at: order.issuedAt || now,
+      expires_at: order.expiresAt || 0,
     });
   }
   if (order.status === 'canceled') {
@@ -201,11 +207,21 @@ async function handleOrderStatus(event) {
     console.error(JSON.stringify({ level: 'error', kind: 'status.activation_failed' }));
     throw new HttpError(409, 'activation_failed');
   }
+  // Продление от даты окончания: второй платёж добавляет период к текущему
+  // сроку, поэтому несколько оплат подряд дают несколько лет Pro.
+  const base = Math.max(now, await repo.maxExpiresAtForDev(order.dev));
+  const expiresAt = base + config.proPeriodMs;
   order.status = 'succeeded';
   order.issuedAt = now;
+  order.expiresAt = expiresAt;
   if (payment.paymentId) order.paymentId = String(payment.paymentId);
   await repo.updateOrder(order);
-  const license = signLicense({ dev: order.dev, oid: order.oid, iat: now });
+  const license = signLicense({
+    dev: order.dev,
+    oid: order.oid,
+    iat: now,
+    expiresAt: order.expiresAt,
+  });
   return jsonResponse(200, {
     ok: true,
     oid: order.oid,
@@ -215,6 +231,7 @@ async function handleOrderStatus(event) {
     license,
     iat: now,
     issued_at: now,
+    expires_at: order.expiresAt,
   });
 }
 
@@ -243,6 +260,9 @@ async function handleLicenseReissue(event) {
   if (!hasSigningKey()) throw new HttpError(503, 'signing_unavailable');
 
   const now = Date.now();
+  if (order.expiresAt > 0 && now >= order.expiresAt) {
+    throw new HttpError(409, 'order_expired');
+  }
   const result = await repo.allocateActivation(order.oid, dev, now, {
     limit: config.maxActivations,
     cooldownMs: config.reissueCooldownMs,
@@ -252,7 +272,12 @@ async function handleLicenseReissue(event) {
     if (result.reason === 'cooldown') throw new HttpError(429, 'reissue_cooldown');
     throw new HttpError(409, 'activation_failed');
   }
-  const license = signLicense({ dev, oid: order.oid, iat: now });
+  const license = signLicense({
+    dev,
+    oid: order.oid,
+    iat: now,
+    expiresAt: order.expiresAt,
+  });
   return jsonResponse(200, {
     ok: true,
     oid: order.oid,
@@ -260,6 +285,7 @@ async function handleLicenseReissue(event) {
     license,
     plan: config.planPro,
     iat: now,
+    expires_at: order.expiresAt || 0,
     restored: !result.existing,
   });
 }

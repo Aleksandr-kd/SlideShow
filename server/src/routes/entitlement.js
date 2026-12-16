@@ -26,13 +26,21 @@ async function handleEntitlement(event) {
     const activation = await repo.getActivation(order.oid, dev);
     if (!activation) continue;
     const now = Date.now();
-    const license = signLicense({ dev, oid: order.oid, iat: now });
+    // Истёкший Pro не восстанавливаем: пусть пользователь продлит его вручную.
+    if (order.expiresAt > 0 && now >= order.expiresAt) continue;
+    const license = signLicense({
+      dev,
+      oid: order.oid,
+      iat: now,
+      expiresAt: order.expiresAt,
+    });
     return jsonResponse(200, {
       ok: true,
       pro: true,
       oid: order.oid,
       license,
       iat: now,
+      expires_at: order.expiresAt || 0,
     });
   }
   return jsonResponse(200, { ok: true, pro: false });

@@ -39,8 +39,11 @@ function hasSigningKey() {
 /**
  * Подписывает лицензию v1: base64url(payload) + "." + base64url(ECDSA P-256 DER).
  * Поля и порядок совпадают с tools/license/README.md и LicensePayload.kt.
+ *
+ * `expiresAt` (epoch ms) — срок действия Pro. 0/не задано — бессрочная
+ * лицензия (совместимость со старыми выдачами до годовой модели).
  */
-function signLicense({ dev, oid, iat = Date.now() }) {
+function signLicense({ dev, oid, iat = Date.now(), expiresAt = 0 }) {
   const payload = {
     v: 1,
     kid: config.licenseKid || 'k1',
@@ -51,6 +54,7 @@ function signLicense({ dev, oid, iat = Date.now() }) {
     oid,
     iat,
   };
+  if (expiresAt > 0) payload.exp = expiresAt;
   const payloadBytes = Buffer.from(JSON.stringify(payload), 'utf8');
   const privateKey = crypto.createPrivateKey(loadPrivateKey());
   const signature = crypto.sign('sha256', payloadBytes, { key: privateKey, dsaEncoding: 'der' });
