@@ -15,6 +15,7 @@ const repo = require('../repo');
 const { generateOid } = require('../ids');
 const { signLicense, hasSigningKey } = require('../license');
 const { getPaymentProvider, PaymentProviderError } = require('../payments');
+const { checkLimit } = require('../ratelimit');
 
 function orderResponse(order) {
   return {
@@ -73,6 +74,7 @@ async function handleOrderCreate(event) {
   const plan = typeof body.plan === 'string' && body.plan.trim() ? body.plan.trim() : config.planPro;
   if (plan !== config.planPro) throw new HttpError(400, 'unsupported_plan');
   const email = optionalEmail(body.email);
+  await checkLimit(event, 'order', dev, { devMax: 15, ipMax: 60 });
   const now = Date.now();
 
   const recent = await repo.findRecentOrdersByDev(dev, 10);
@@ -123,6 +125,7 @@ async function handleOrderCreate(event) {
 /** GET /status?oid= — ленивая проверка платежа в ЮKassa и выдача лицензии. */
 async function handleOrderStatus(event) {
   const oid = requireOid(queryParam(event, 'oid'));
+  await checkLimit(event, 'status', '', { ipMax: 1200 });
   const order = await repo.getOrder(oid);
   if (!order) throw new HttpError(404, 'order_not_found');
   if (order.revoked) throw new HttpError(409, 'order_revoked');
@@ -226,6 +229,7 @@ async function handleLicenseReissue(event) {
   const oidInput = hasOid ? requireOid(body.oid) : '';
   const email = optionalEmail(body.email);
   if (!oidInput && !email) throw new HttpError(400, 'oid_or_email_required');
+  await checkLimit(event, 'reissue', dev, { devMax: 10, ipMax: 30 });
 
   let order = null;
   if (oidInput) {

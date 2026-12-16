@@ -5,12 +5,14 @@ const { jsonResponse, HttpError, parseBody, requireDev, requirePromoCode } = req
 const repo = require('../repo');
 const { generateOid } = require('../ids');
 const { signLicense, hasSigningKey } = require('../license');
+const { checkLimit } = require('../ratelimit');
 
 /** POST /promo — активация промокода (модерация RuStore/обзоры), лимит в promos. */
 async function handlePromo(event) {
   const body = parseBody(event);
   const dev = requireDev(body.dev);
   const code = requirePromoCode(body.code);
+  await checkLimit(event, 'promo', dev, { devMax: 10, ipMax: 30 });
   if (!hasSigningKey()) throw new HttpError(503, 'signing_unavailable');
   const now = Date.now();
   let oid = generateOid();

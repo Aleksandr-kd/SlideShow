@@ -3,11 +3,13 @@
 const { config } = require('../config');
 const { jsonResponse, parseBody, requireDev } = require('../http');
 const repo = require('../repo');
+const { checkLimit } = require('../ratelimit');
 
 /** POST /trial/start — идемпотентно фиксирует старт 14-дневного триала по dev. */
 async function handleTrialStart(event) {
   const body = parseBody(event);
   const dev = requireDev(body.dev);
+  await checkLimit(event, 'trial', dev, { devMax: 10, ipMax: 30 });
   const now = Date.now();
   const trial = await repo.startOrGetTrial(dev, now);
   const until = trial.startedAt + config.trialMs;

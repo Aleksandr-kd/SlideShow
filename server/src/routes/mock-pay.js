@@ -3,6 +3,7 @@
 const { jsonResponse, htmlResponse, HttpError, queryParam, requireOid } = require('../http');
 const repo = require('../repo');
 const { getPaymentProvider } = require('../payments');
+const { checkLimit } = require('../ratelimit');
 
 function escapeHtml(value) {
   return String(value)
@@ -21,6 +22,7 @@ function page(title, body) {
 async function handleMockPay(event) {
   if (getPaymentProvider().mode !== 'mock') throw new HttpError(404, 'not_found');
   const oid = requireOid(queryParam(event, 'oid'));
+  await checkLimit(event, 'mock_pay', '', { ipMax: 120 });
   const order = await repo.getOrder(oid);
   if (!order) throw new HttpError(404, 'order_not_found');
   if (order.revoked) throw new HttpError(409, 'order_revoked');

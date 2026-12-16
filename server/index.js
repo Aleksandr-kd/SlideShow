@@ -5,6 +5,8 @@ const { handleTrialStart } = require('./src/routes/trial');
 const { handleOrderCreate, handleOrderStatus, handleLicenseReissue } = require('./src/routes/orders');
 const { handleMockPay, handlePayReturn } = require('./src/routes/mock-pay');
 const { handlePromo } = require('./src/routes/promo');
+const { handleHealth } = require('./src/routes/health');
+const { checkLimit } = require('./src/ratelimit');
 
 function normalizePath(event) {
   let path = pathOf(event) || '/';
@@ -21,13 +23,15 @@ function handlePing() {
   return jsonResponse(200, { ok: true, service: 'slideshow-api', ts: Date.now() });
 }
 
-function handleTime() {
+async function handleTime(event) {
+  await checkLimit(event, 'time', '', { ipMax: 240 });
   return jsonResponse(200, { now: Date.now() });
 }
 
 const ROUTES = {
   'GET /ping': handlePing,
   'GET /time': handleTime,
+  'GET /health': handleHealth,
   'POST /trial/start': handleTrialStart,
   'POST /order': handleOrderCreate,
   'GET /status': handleOrderStatus,

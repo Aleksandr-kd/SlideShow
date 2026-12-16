@@ -32,3 +32,16 @@ export YDB_SERVICE_ACCOUNT_KEY_FILE_CREDENTIALS="$HOME/.config/slideshow/yc-sa-k
 node scripts/init-db.js          # создать таблицы (идемпотентно)
 node scripts/export-orders.js --out ~/orders.csv   # выгрузка для чеков НПД
 ```
+
+## Безопасность и эксплуатация (57.7)
+
+- Rate limit: фиксированное окно (по умолчанию 1 ч) в таблице `rate_limits`; ключи
+  `ip:<endpoint>:<sha256(ip)>` и `dev:<endpoint>:<dev>` — сырые IP в БД не пишутся.
+  `/license/reissue`, `/promo`, `/order`, `/trial/start` ограничены по `dev` и IP;
+  `/status` — по IP (1200/ч, достаточно для опроса каждые 2 с).
+- При превышении возвращается `429 {"ok":false,"error":"rate_limited"}`.
+- `GET /health` проверяет YDB, ключ подписи и настройки платежей; `503` при сбое.
+  Используется для мониторинга/алерта в Yandex Cloud Monitoring.
+- В логах только `kind`/`code`/`provider`/`http` — без тел запросов, `dev`, `oid`,
+  email и секретов.
+- `OPTIONS`/неизвестные пути — `404/405`; тело запроса ограничено 16 КБ.
