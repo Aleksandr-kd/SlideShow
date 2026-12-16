@@ -13,6 +13,10 @@ keystore.properties
 *.apk
 *.aab
 
+# Ключи подписи лицензий: приватный ключ только вне репозитория
+*_priv.pem
+/tools/license/*.pem
+
 # GigaIDE
 .gigaide/
 .gigacode/
