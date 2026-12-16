@@ -15,6 +15,7 @@ import com.example.slideshow.data.SettingsRepository
 import com.example.slideshow.data.ThumbnailCache
 import com.example.slideshow.image.HeicDecoder
 import com.example.slideshow.license.DeviceIdentity
+import com.example.slideshow.license.InstallInfo
 import com.example.slideshow.license.LicenseRepository
 import com.example.slideshow.license.LicenseVerifier
 import com.my.tracker.MyTracker
@@ -34,6 +35,9 @@ class SlideShowApplication : Application(), ImageLoaderFactory {
     val imageRepository: ImageRepository by lazy { ImageRepository(this, thumbnailCache) }
     val musicRepository: MusicRepository by lazy { MusicRepository(this, settingsRepository) }
     val musicController: MusicController by lazy { MusicController(this) }
+    // Наличие данных старой версии фиксируется один раз при первом запуске
+    // после обновления (см. InstallInfo) — трогаем в onCreate до любых записей.
+    val installInfo: InstallInfo by lazy { InstallInfo.read(this) }
     val licenseRepository: LicenseRepository by lazy {
         LicenseRepository(
             settingsRepository = settingsRepository,
@@ -46,6 +50,10 @@ class SlideShowApplication : Application(), ImageLoaderFactory {
 
     override fun onCreate() {
         super.onCreate()
+
+        // Фиксируем признак старых данных сразу: до того, как 3.2 создаст
+        // собственные настройки/prefs (иначе grandfathering можно подделать).
+        installInfo
 
         val sdkKey = BuildConfig.MYTRACKER_SDK_KEY
         if (sdkKey.isNotEmpty()) {
