@@ -7,24 +7,41 @@ import java.io.InputStream
 import java.net.HttpURLConnection
 import java.net.URL
 
+/** Результат запроса к API лицензий: значение либо код ошибки (null — сеть недоступна). */
+sealed interface ApiResult<out T> {
+    data class Ok<T>(val value: T) : ApiResult<T>
+    data class Failure(val code: String?) : ApiResult<Nothing>
+}
+
 /** Ответ `POST /trial/start`: даты старта и окончания триала. */
 data class TrialStartResult(val startedAt: Long, val until: Long)
 
+/** Ответ `POST /order`: номер заказа и ссылка на оплату. */
+data class OrderCreated(
+    val oid: String,
+    val payUrl: String,
+    val amountRub: String,
+    val currency: String
+)
+
 /**
- * Клиент служебных эндпоинтов сервера лицензий: `GET /ping` и `POST /trial/start`.
+ * Клиент API сервера лицензий: `GET /ping`, `GET /time`, `POST /trial/start`,
+ * `POST /order` и далее статус/восстановление/промокод.
  *
- * Требования блоков 56.3, 58.1:
+ * Требования блоков 56.3, 56.4, 58.1, 59.2:
  * - реальный HTTPS-запрос (никаких проверок только по NetworkCapabilities —
  *   captive portal не должен давать ложное «сеть есть»);
  * - таймаут 5 с, 2 попытки на запрос;
  * - ошибки не пробрасываются наружу и не логируются: недоступность сети —
- *   штатная ситуация, которую UI показывает экраном гейта.
+ *   штатная ситуация, которую UI показывает экраном/сообщением.
  */
 class LicenseApi(
     baseUrl: String = BuildConfig.API_BASE_URL,
     private val timeoutMs: Int = DEFAULT_TIMEOUT_MS
 ) {
     private val baseUrl: String = baseUrl.trimEnd('/')
+
+    private data class HttpResult(val code: Int, val body: JSONObject?)
 
     /** `GET /ping` → true только при HTTP 200 и `{"ok":true}`. */
     fun ping(): Boolean {
@@ -67,7 +84,64 @@ class LicenseApi(
         return null
     }
 
+    /**
+     * `POST /order` → заказ и ссылка на оплату. Сервер сам переиспользует
+     * неоплаченный заказ этого `dev` в течение 30 минут, поэтому повторный
+     * вызов безопасен (двойной тап не создаёт второй заказ).
+     */
+    fun createOrder(dev: String, plan: String = "pro"): ApiResult<OrderCreated> {
+        val body = JSONObject().put("dev", dev).put("plan", plan).toString()
+        return requestApi("/order", method = "POST", body = body) { json ->
+            val oid = json.optString("oid", "")
+            val payUrl = json.optString("pay_url", "")
+            if (oid.isEmpty() || payUrl.isEmpty()) {
+                null
+            } else {
+                OrderCreated(
+                    oid = oid,
+                    payUrl = payUrl,
+                    amountRub = json.optString("amount_rub", "499.00"),
+                    currency = json.optString("currency", "RUB")
+                )
+            }
+        }
+    }
+
     private fun request(path: String, method: String = "GET", body: String? = null): JSONObject? {
+        val result = execute(path, method, body) ?: return null
+        return if (result.code == HttpURLConnection.HTTP_OK) result.body else null
+    }
+
+    /**
+     * Запрос с разбором JSON-ответа и кодом ошибки. Повтор только для сетевых
+     * сбоев и 5xx; 4xx (валидация, лимиты, кулдаун) не повторяем.
+     */
+    private fun <T> requestApi(
+        path: String,
+        method: String = "GET",
+        body: String? = null,
+        parse: (JSONObject) -> T?
+    ): ApiResult<T> {
+        var lastError: String? = null
+        repeat(ATTEMPTS) { attempt ->
+            val result = execute(path, method, body)
+            if (result == null) {
+                lastError = null
+            } else if (result.code == HttpURLConnection.HTTP_OK) {
+                val parsed = result.body?.takeIf { it.optBoolean("ok", false) }?.let(parse)
+                if (parsed != null) return ApiResult.Ok(parsed)
+                return ApiResult.Failure("bad_response")
+            } else {
+                lastError = result.body?.optString("error")?.takeIf { it.isNotEmpty() }
+                    ?: "http_${result.code}"
+                if (result.code < 500) return ApiResult.Failure(lastError)
+            }
+            if (attempt + 1 < ATTEMPTS) sleepBetweenAttempts()
+        }
+        return ApiResult.Failure(lastError)
+    }
+
+    private fun execute(path: String, method: String = "GET", body: String? = null): HttpResult? {
         var connection: HttpURLConnection? = null
         return try {
             connection = (URL(baseUrl + path).openConnection() as HttpURLConnection).apply {
@@ -85,12 +159,11 @@ class LicenseApi(
             if (body != null) {
                 connection.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
             }
-            if (connection.responseCode != HttpURLConnection.HTTP_OK) {
-                return null
-            }
-            val raw = connection.inputStream.use { readLimited(it) }
-            if (raw.isEmpty()) return null
-            JSONObject(raw)
+            val code = connection.responseCode
+            val stream = if (code in 200..299) connection.inputStream else connection.errorStream
+            val raw = stream?.use { readLimited(it) }.orEmpty()
+            val json = if (raw.isEmpty()) null else runCatching { JSONObject(raw) }.getOrNull()
+            HttpResult(code, json)
         } catch (e: Exception) {
             null
         } finally {

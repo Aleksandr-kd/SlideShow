@@ -133,4 +133,37 @@
     <string name="resume_music_off">Без музыки</string>
     <string name="resume_music_continue">Продолжить музыку</string>
     <string name="resume_music_from_start">Музыка с начала</string>
+
+    <!-- Pro (блок 59) -->
+    <string name="selection_pro">Pro</string>
+    <string name="pro_title">Pro</string>
+    <string name="pro_back">Назад</string>
+    <string name="pro_status_pro_title">Pro активирован</string>
+    <string name="pro_status_pro_message">Все функции доступны навсегда.</string>
+    <string name="pro_status_trial_title">Пробный период</string>
+    <string name="pro_status_trial_message">Все функции Pro доступны до %1$s.</string>
+    <string name="pro_status_demo_title">Демо-режим</string>
+    <string name="pro_status_demo_message">До 10 фото в показе и без фоновой музыки.</string>
+    <string name="pro_status_grandfathered_title">Pro доступен</string>
+    <string name="pro_status_grandfathered_message">Вы установили приложение до введения платного Pro — все функции доступны как раньше.</string>
+    <string name="pro_price_title">Слайд-шоу на Всё Pro</string>
+    <string name="pro_price_value">499 ₽</string>
+    <string name="pro_price_note">Разово, навсегда</string>
+    <string name="pro_feature_unlimited">Без ограничения на количество фото</string>
+    <string name="pro_feature_music">Фоновая музыка во время показа</string>
+    <string name="pro_feature_autostart">Автозапуск при включении устройства</string>
+    <string name="pro_buy">Купить за 499 ₽</string>
+    <string name="pro_buying">Создаю заказ…</string>
+    <string name="pro_refund_title">Условия возврата</string>
+    <string name="pro_refund_text">Если Pro-функции не были активированы, напишите на slide_krd@mail.ru — вернём полную стоимость тем же способом в течение 10 рабочих дней. После активации возврат не производится, кроме случаев, предусмотренных законодательством РФ.</string>
+    <string name="pro_dev_code">Код устройства: %1$s</string>
+    <string name="pro_dev_code_hint">Он нужен поддержке для восстановления лицензии.</string>
+    <string name="pro_order_created">Заказ № %1$s создан</string>
+    <string name="pro_open_payment">Открыть оплату</string>
+    <string name="pro_error_network">Нет соединения с интернетом. Проверьте подключение и попробуйте снова.</string>
+    <string name="pro_error_order">Не удалось создать заказ. Попробуйте позже.</string>
+    <string name="pro_error_rate">Слишком много попыток. Попробуйте через некоторое время.</string>
+    <string name="pro_error_payment">Платёж не прошёл. Попробуйте ещё раз.</string>
+    <string name="pro_error_license">Не удалось проверить лицензию. Обратитесь в поддержку.</string>
+    <string name="pro_error_generic">Что-то пошло не так. Попробуйте ещё раз.</string>
 </resources>

@@ -14,6 +14,8 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.example.slideshow.model.Settings
 import com.example.slideshow.ui.gate.LicenseGate
+import com.example.slideshow.ui.pro.ProScreen
+import com.example.slideshow.ui.pro.ProViewModel
 import com.example.slideshow.ui.theme.SlideShowTheme
 import com.example.slideshow.ui.selection.SelectionScreen
 import com.example.slideshow.ui.selection.SelectionViewModel
@@ -26,6 +28,7 @@ object Routes {
     const val SELECTION = "selection"
     const val SLIDESHOW = "slideshow?resume={resume}&music={music}&continueMusic={continueMusic}"
     const val SETTINGS = "settings"
+    const val PRO = "pro"
 
     fun slideshow(resume: Boolean, music: Boolean, continueMusic: Boolean) =
         "slideshow?resume=$resume&music=$music&continueMusic=$continueMusic"
@@ -59,7 +62,8 @@ fun SlideShowApp() {
                                 launchSingleTop = true
                             }
                         },
-                        onOpenSettings = { navController.navigate(Routes.SETTINGS) { launchSingleTop = true } }
+                        onOpenSettings = { navController.navigate(Routes.SETTINGS) { launchSingleTop = true } },
+                        onOpenPro = { navController.navigate(Routes.PRO) { launchSingleTop = true } }
                     )
                 }
                 composable(
@@ -91,6 +95,13 @@ fun SlideShowApp() {
                 composable(Routes.SETTINGS) {
                     val vm: SettingsViewModel = viewModel(factory = factory)
                     SettingsScreen(
+                        viewModel = vm,
+                        onBack = { navController.popBackStack() }
+                    )
+                }
+                composable(Routes.PRO) {
+                    val vm: ProViewModel = viewModel(factory = factory)
+                    ProScreen(
                         viewModel = vm,
                         onBack = { navController.popBackStack() }
                     )

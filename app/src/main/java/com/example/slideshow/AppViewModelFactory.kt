@@ -2,6 +2,8 @@ package com.example.slideshow
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
+import com.example.slideshow.license.DeviceIdentity
+import com.example.slideshow.ui.pro.ProViewModel
 import com.example.slideshow.ui.selection.SelectionViewModel
 import com.example.slideshow.ui.settings.SettingsViewModel
 import com.example.slideshow.ui.slideshow.SlideshowViewModel
@@ -19,6 +21,8 @@ class AppViewModelFactory(private val app: SlideShowApplication) : ViewModelProv
                 SettingsViewModel(app.settingsRepository, app.appScope) as T
             SlideshowViewModel::class.java ->
                 SlideshowViewModel(app.imageRepository, app.settingsRepository, app.musicController, app.licenseRepository) as T
+            ProViewModel::class.java ->
+                ProViewModel(app.licenseApi, app.licenseRepository, DeviceIdentity.get(app)) as T
             else -> throw IllegalArgumentException("Unknown ViewModel class: ${modelClass.name}")
         }
     }

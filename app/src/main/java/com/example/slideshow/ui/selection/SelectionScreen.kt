@@ -45,6 +45,7 @@ import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Usb
+import androidx.compose.material.icons.filled.WorkspacePremium
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -135,7 +136,8 @@ import kotlin.math.roundToInt
 fun SelectionScreen(
     viewModel: SelectionViewModel,
     onStartSlideshow: (resume: Boolean, music: Boolean, continueMusic: Boolean) -> Unit,
-    onOpenSettings: () -> Unit
+    onOpenSettings: () -> Unit,
+    onOpenPro: () -> Unit
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
@@ -237,6 +239,13 @@ fun SelectionScreen(
             TopAppBar(
                 title = { Text(stringResource(R.string.selection_title)) },
                 actions = {
+                    // Вход на экран Pro (блок 59.1): статус лицензии, цена, покупка.
+                    IconButton(onClick = onOpenPro) {
+                        Icon(
+                            Icons.Filled.WorkspacePremium,
+                            contentDescription = stringResource(R.string.selection_pro)
+                        )
+                    }
                     IconButton(onClick = onOpenSettings) {
                         Icon(Icons.Filled.Settings, contentDescription = stringResource(R.string.selection_settings))
                     }
