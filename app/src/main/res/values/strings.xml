@@ -110,6 +110,14 @@
     <string name="trial_welcome_continue">Продолжить</string>
     <string name="trial_failed_title">Не удалось запустить пробный период</string>
     <string name="trial_failed_message">Проверьте подключение к интернету и попробуйте снова.</string>
+    <string name="trial_reminder_title">Пробный период заканчивается</string>
+    <string name="trial_reminder_last_day">Сегодня последний день пробного периода. После него останутся до 10 фото и без музыки.</string>
+    <plurals name="trial_reminder_days">
+        <item quantity="one">Остался %1$d день пробного периода. После него останутся до 10 фото и без музыки.</item>
+        <item quantity="few">Осталось %1$d дня пробного периода. После него останутся до 10 фото и без музыки.</item>
+        <item quantity="many">Осталось %1$d дней пробного периода. После него останутся до 10 фото и без музыки.</item>
+        <item quantity="other">Осталось %1$d дня пробного периода. После него останутся до 10 фото и без музыки.</item>
+    </plurals>
 
     <!-- Resume session -->
     <string name="resume_title">Продолжить слайд-шоу?</string>

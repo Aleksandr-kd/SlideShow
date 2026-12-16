@@ -7,6 +7,8 @@ import androidx.lifecycle.viewModelScope
 import com.example.slideshow.data.ImageRepository
 import com.example.slideshow.data.MusicRepository
 import com.example.slideshow.data.SettingsRepository
+import com.example.slideshow.license.LicenseRepository
+import com.example.slideshow.license.LicenseState
 import com.example.slideshow.model.MusicConfig
 import com.example.slideshow.model.MusicException
 import com.example.slideshow.model.MusicFailure
@@ -52,13 +54,20 @@ data class SelectionUiState(
     val musicError: MusicFailure? = null,
     // Ошибка добавления фото: отозванный грант/сбой провайдера не должен
     // оставлять вечный loading или ронять приложение.
-    val addError: Boolean = false
+    val addError: Boolean = false,
+    // Напоминание об окончании триала (блок 58.2): показывается один раз на
+    // 10-й день (stage=1) и один раз на 14-й (stage=2).
+    val trialReminder: TrialReminder? = null
 )
+
+/** [daysLeft] — сколько дней (включая текущий) осталось до конца триала. */
+data class TrialReminder(val stage: Int, val daysLeft: Int)
 
 class SelectionViewModel(
     private val imageRepository: ImageRepository,
     private val settingsRepository: SettingsRepository,
-    private val musicRepository: MusicRepository
+    private val musicRepository: MusicRepository,
+    private val licenseRepository: LicenseRepository
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(SelectionUiState(loading = true))
@@ -127,6 +136,7 @@ class SelectionViewModel(
             .launchIn(viewModelScope)
 
         refreshResumeState()
+        viewModelScope.launch { refreshTrialReminder() }
 
         viewModelScope.launch {
             mutationMutex.withLock {
@@ -165,6 +175,41 @@ class SelectionViewModel(
         viewModelScope.launch {
             savedSession = settingsRepository.loadSlideshowState()
             refreshCanResume()
+            refreshTrialReminder()
+        }
+    }
+
+    // Напоминания на 10-й и 14-й день триала (блок 58.2): по одному разу,
+    // без пушей — диалог при запуске/возврате на экран выбора. stage хранится
+    // в DataStore, чтобы не повторять напоминание после каждого сворачивания.
+    private suspend fun refreshTrialReminder() {
+        val state = licenseRepository.currentState()
+        if (state !is LicenseState.Trial) {
+            _uiState.update { it.copy(trialReminder = null) }
+            return
+        }
+        val leftMs = state.untilEpochMs - System.currentTimeMillis()
+        if (leftMs <= 0L) {
+            _uiState.update { it.copy(trialReminder = null) }
+            return
+        }
+        val daysLeft = ((leftMs + DAY_MS - 1L) / DAY_MS).toInt().coerceAtLeast(0)
+        val shownStage = withContext(Dispatchers.IO) { settingsRepository.getTrialReminderStage() }
+        val stage = when {
+            daysLeft <= 1 && shownStage < STAGE_LAST_DAY -> STAGE_LAST_DAY
+            daysLeft <= 5 && shownStage < STAGE_TEN_DAY -> STAGE_TEN_DAY
+            else -> 0
+        }
+        _uiState.update {
+            it.copy(trialReminder = if (stage > 0) TrialReminder(stage, daysLeft) else null)
+        }
+    }
+
+    fun dismissTrialReminder() {
+        val reminder = _uiState.value.trialReminder ?: return
+        _uiState.update { it.copy(trialReminder = null) }
+        viewModelScope.launch(Dispatchers.IO) {
+            settingsRepository.setTrialReminderStage(reminder.stage)
         }
     }
 
@@ -290,5 +335,15 @@ class SelectionViewModel(
 
     fun clearMusicError() {
         _uiState.update { it.copy(musicError = null) }
+    }
+
+    private companion object {
+        const val DAY_MS = 24L * 60L * 60L * 1000L
+
+        // 10-й день 14-дневного триала: осталось 5 дней (включая текущий).
+        const val STAGE_TEN_DAY = 1
+
+        // 14-й день: осталось не больше суток.
+        const val STAGE_LAST_DAY = 2
     }
 }

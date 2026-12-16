@@ -14,7 +14,7 @@ class AppViewModelFactory(private val app: SlideShowApplication) : ViewModelProv
         val clazz: Class<*> = modelClass
         return when (clazz) {
             SelectionViewModel::class.java ->
-                SelectionViewModel(app.imageRepository, app.settingsRepository, app.musicRepository) as T
+                SelectionViewModel(app.imageRepository, app.settingsRepository, app.musicRepository, app.licenseRepository) as T
             SettingsViewModel::class.java ->
                 SettingsViewModel(app.settingsRepository, app.appScope) as T
             SlideshowViewModel::class.java ->

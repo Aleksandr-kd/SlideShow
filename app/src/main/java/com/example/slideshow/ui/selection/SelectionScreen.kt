@@ -528,6 +528,33 @@ fun SelectionScreen(
         }
     }
 
+    // Напоминание об окончании триала (блок 58.2): один раз на 10-й день и
+    // один раз на 14-й (последний) день, без пушей — при запуске/возврате.
+    uiState.trialReminder?.let { reminder ->
+        AlertDialog(
+            onDismissRequest = { viewModel.dismissTrialReminder() },
+            title = { Text(stringResource(R.string.trial_reminder_title)) },
+            text = {
+                Text(
+                    if (reminder.stage >= 2) {
+                        stringResource(R.string.trial_reminder_last_day)
+                    } else {
+                        pluralStringResource(
+                            R.plurals.trial_reminder_days,
+                            reminder.daysLeft,
+                            reminder.daysLeft
+                        )
+                    }
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = { viewModel.dismissTrialReminder() }) {
+                    Text(stringResource(R.string.action_ok))
+                }
+            }
+        )
+    }
+
     // Ошибка выбора музыки: неподдерживаемый формат, пустая папка, нет места.
     // Показываем локализованную причину, а не сырой e.message с путями.
     uiState.musicError?.let { failure ->
