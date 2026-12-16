@@ -40,7 +40,7 @@ tools/license/gen-keys.sh
 
 ```bash
 cat > /tmp/payload.json <<'EOF'
-{"v":1,"kid":"k1","pkg":"com.example.slideshow","dev":"XXXXXXXXXX","plan":"pro","feat":["autostart","unlimited_photos","music"],"oid":"A1B2C3D4E5","iat":1765900000000}
+{"v":1,"kid":"k1","pkg":"com.example.slideshow","dev":"XXXXXXXXXX","plan":"pro","feat":["autostart","unlimited_photos","music"],"oid":"A1B2C3D4E5","iat":1765900000000,"exp":1797445600000}
 EOF
 tools/license/sign.sh /tmp/payload.json
 ```
@@ -57,6 +57,7 @@ tools/license/sign.sh /tmp/payload.json
 | `feat` | список Pro-функций |
 | `oid` | номер заказа |
 | `iat` | время выдачи, epoch ms |
+| `exp` | срок действия, epoch ms (необязательно; нет/0 — бессрочная лицензия) |
 
 ## Ротация ключа
 
