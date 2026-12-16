@@ -1,7 +1,7 @@
 # slideshow-api — сервер монетизации «Слайд-шоу на Всё»
 
 Yandex Cloud Functions (Node.js 22) + YDB Serverless. Эндпоинты: `/ping`, `/time`,
-`/trial/start`, `/order`, `/status`, `/license/reissue`, `/promo`, `/health`.
+`/trial/start`, `/order`, `/status`, `/license/reissue`, `/promo`, `/entitlement`, `/health`.
 Оплата — ЮKassa (или `PAYMENT_PROVIDER=mock` до готовности тестового магазина).
 
 ## Переменные окружения функции

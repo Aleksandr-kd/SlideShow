@@ -36,6 +36,11 @@ class LicenseRepository(
 ) {
     private val refreshTick = MutableStateFlow(0L)
 
+    // Авто-восстановление по dev проверяем один раз за процесс: гейт вызывается
+    // и на каждом ON_RESUME, а дёргать /entitlement каждый раз не нужно.
+    @Volatile
+    private var entitlementChecked = false
+
     val state: StateFlow<LicenseState> = combine(
         settingsRepository.proLicense,
         settingsRepository.trialInfo,
@@ -61,6 +66,22 @@ class LicenseRepository(
         settingsRepository.saveProLicense(raw)
         refresh()
         return payload
+    }
+
+    /**
+     * Авто-восстановление Pro по `dev` (блок 59.5): если на это устройство уже
+     * была активация оплаченного заказа, сервер вернёт лицензию — без ввода
+     * номера заказа и без расхода слота активации. Возвращает true, если Pro
+     * активирован (в том числе если он уже был).
+     */
+    suspend fun restoreFromServer(): Boolean {
+        if (currentState() is LicenseState.Pro) return true
+        if (entitlementChecked) return false
+        entitlementChecked = true
+        val result = licenseApi.entitlement(expectedDev)
+        if (result !is ApiResult.Ok) return false
+        val license = result.value.license ?: return false
+        return saveLicense(license) != null
     }
 
     /**

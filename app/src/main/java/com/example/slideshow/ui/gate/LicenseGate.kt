@@ -192,6 +192,10 @@ private suspend fun evaluateGate(
         settingsRepository.setNetworkGatePassed()
     }
 
+    // Авто-восстановление после переустановки: если на этот dev уже была
+    // активация оплаченного заказа, Pro включится без ввода номера заказа.
+    if (licenseRepository.restoreFromServer()) return null
+
     if (!licenseRepository.startTrialIfNeeded()) return GateBlock.TrialFailed
     licenseRepository.refresh()
     val trial = settingsRepository.getTrialInfo() ?: return null

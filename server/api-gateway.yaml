@@ -73,6 +73,16 @@ paths:
       responses:
         '200':
           description: reissue
+  /entitlement:
+    get:
+      x-yc-apigateway-integration:
+        type: cloud_functions
+        function_id: d4etq1okgcqgg4oejcut
+        tag: $latest
+        service_account_id: ajekdj0jrst2md9cgjrg
+      responses:
+        '200':
+          description: entitlement
   /promo:
     post:
       x-yc-apigateway-integration:

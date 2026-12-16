@@ -24,6 +24,13 @@ data class OrderCreated(
     val currency: String
 )
 
+/** Ответ `GET /entitlement`: есть ли на этот `dev` активация оплаченного заказа. */
+data class EntitlementResult(
+    val pro: Boolean,
+    val oid: String?,
+    val license: String?
+)
+
 /** Ответ `POST /license/reissue` и `POST /promo`: подписанная лицензия. */
 data class LicenseGrant(
     val oid: String,
@@ -180,6 +187,30 @@ class LicenseApi(
                     license = license,
                     restored = json.optBoolean("restored", false)
                 )
+            }
+        }
+    }
+
+    /**
+     * `GET /entitlement?dev=` — авто-восстановление Pro после переустановки.
+     * Сервер выдаёт лицензию только если на этот `dev` уже была активация
+     * оплаченного заказа; слот активации при этом не тратится.
+     */
+    fun entitlement(dev: String): ApiResult<EntitlementResult> {
+        return requestApi("/entitlement?dev=" + encodeQuery(dev)) { json ->
+            if (json.optBoolean("pro", false)) {
+                val license = json.optString("license", "")
+                if (license.isEmpty()) {
+                    null
+                } else {
+                    EntitlementResult(
+                        pro = true,
+                        oid = json.optString("oid", "").takeIf { it.isNotEmpty() },
+                        license = license
+                    )
+                }
+            } else {
+                EntitlementResult(pro = false, oid = null, license = null)
             }
         }
     }

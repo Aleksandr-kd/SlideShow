@@ -5,6 +5,7 @@ const { handleTrialStart } = require('./src/routes/trial');
 const { handleOrderCreate, handleOrderStatus, handleLicenseReissue } = require('./src/routes/orders');
 const { handleMockPay, handlePayReturn } = require('./src/routes/mock-pay');
 const { handlePromo } = require('./src/routes/promo');
+const { handleEntitlement } = require('./src/routes/entitlement');
 const { handleHealth } = require('./src/routes/health');
 const { checkLimit } = require('./src/ratelimit');
 
@@ -37,6 +38,7 @@ const ROUTES = {
   'GET /status': handleOrderStatus,
   'POST /license/reissue': handleLicenseReissue,
   'POST /promo': handlePromo,
+  'GET /entitlement': handleEntitlement,
   'GET /mock/pay': handleMockPay,
   'GET /pay/return': handlePayReturn,
 };
