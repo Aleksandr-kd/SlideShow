@@ -13,8 +13,10 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -22,6 +24,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.AlertDialog
@@ -53,6 +56,8 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
@@ -79,6 +84,8 @@ fun ProScreen(
     val context = LocalContext.current
     // Покупка, для которой открыт диалог «Отправить на email» (блок 59.4).
     var emailRecord by remember { mutableStateOf<PurchaseRecord?>(null) }
+    // Экран политики обработки ПД, открывается по ссылке в диалоге email.
+    var showPrivacy by remember { mutableStateOf(false) }
 
     // Возврат из Custom Tabs: опрашиваем /status и активируем Pro без перезапуска.
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { viewModel.onResume() }
@@ -132,14 +139,14 @@ fun ProScreen(
                 )
             }
 
-            if (!isPro) {
-                RestoreCard(
-                    value = uiState.restoreInput,
-                    busy = uiState.restoring,
-                    onValueChange = viewModel::setRestoreInput,
-                    onRestore = viewModel::restorePurchase
-                )
-            }
+            // «Восстановить покупку» видно всегда: это инструкция, как вернуть
+            // Pro на новом устройстве, в том числе когда Pro уже активен.
+            RestoreCard(
+                value = uiState.restoreInput,
+                busy = uiState.restoring,
+                onValueChange = viewModel::setRestoreInput,
+                onRestore = viewModel::restorePurchase
+            )
 
             if (!isPro) {
                 PromoCard(
@@ -187,6 +194,7 @@ fun ProScreen(
         EmailDialog(
             record = record,
             onDismiss = { emailRecord = null },
+            onOpenPrivacy = { showPrivacy = true },
             onSend = { email ->
                 val sent = sendPurchaseEmail(context, record, email)
                 if (!sent) {
@@ -195,6 +203,10 @@ fun ProScreen(
                 emailRecord = null
             }
         )
+    }
+
+    if (showPrivacy) {
+        PrivacyDialog(onDismiss = { showPrivacy = false })
     }
 
     uiState.notice?.let { notice ->
@@ -621,10 +633,14 @@ private fun PurchaseRow(
 private fun EmailDialog(
     record: PurchaseRecord,
     onDismiss: () -> Unit,
+    onOpenPrivacy: () -> Unit,
     onSend: (String) -> Unit
 ) {
     var email by remember(record.oid) { mutableStateOf("") }
     var consent by remember(record.oid) { mutableStateOf(false) }
+    // Ошибку показываем только когда пользователь что-то ввёл.
+    val emailValid = isValidEmail(email)
+    val showError = email.isNotEmpty() && !emailValid
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.pro_email_dialog_title)) },
@@ -639,22 +655,36 @@ private fun EmailDialog(
                     onValueChange = { email = it },
                     label = { Text(stringResource(R.string.pro_email_hint)) },
                     singleLine = true,
+                    isError = showError,
+                    supportingText = if (showError) {
+                        { Text(stringResource(R.string.pro_email_invalid)) }
+                    } else {
+                        null
+                    },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
                     modifier = Modifier.fillMaxWidth()
                 )
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Checkbox(checked = consent, onCheckedChange = { consent = it })
-                    Text(
-                        text = stringResource(R.string.pro_email_consent),
-                        style = MaterialTheme.typography.bodySmall
-                    )
+                    Column {
+                        Text(
+                            text = stringResource(R.string.pro_email_consent),
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                        Text(
+                            text = stringResource(R.string.pro_privacy_link),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.clickable { onOpenPrivacy() }
+                        )
+                    }
                 }
             }
         },
         confirmButton = {
             TextButton(
                 onClick = { onSend(email.trim()) },
-                enabled = email.isNotBlank() && consent
+                enabled = emailValid && consent
             ) {
                 Text(stringResource(R.string.pro_email_send))
             }
@@ -666,6 +696,98 @@ private fun EmailDialog(
         }
     )
 }
+
+/** Полноэкранный экран политики обработки ПД (текст из res/raw/privacy.md). */
+@Composable
+private fun PrivacyDialog(onDismiss: () -> Unit) {
+    val context = LocalContext.current
+    val raw = remember {
+        runCatching {
+            context.resources.openRawResource(R.raw.privacy)
+                .bufferedReader()
+                .use { it.readText() }
+        }.getOrDefault("")
+    }
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        Surface(
+            modifier = Modifier.fillMaxSize(),
+            color = MaterialTheme.colorScheme.background
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .safeDrawingPadding()
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = stringResource(R.string.privacy_title),
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.weight(1f)
+                    )
+                    IconButton(onClick = onDismiss) {
+                        Icon(
+                            Icons.Filled.Close,
+                            contentDescription = stringResource(R.string.privacy_close)
+                        )
+                    }
+                }
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .verticalScroll(rememberScrollState())
+                        .padding(horizontal = 16.dp, vertical = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    LegalText(raw)
+                }
+            }
+        }
+    }
+}
+
+/** Минимальный рендер Markdown-документа: заголовки, пункты, абзацы. */
+@Composable
+private fun LegalText(raw: String) {
+    val lines = remember(raw) { raw.split('\n') }
+    lines.forEach { line ->
+        when {
+            line.startsWith("## ") -> Text(
+                text = line.removePrefix("## "),
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.padding(top = 8.dp)
+            )
+            line.startsWith("# ") -> Text(
+                text = line.removePrefix("# "),
+                style = MaterialTheme.typography.headlineSmall,
+                fontWeight = FontWeight.Bold
+            )
+            line.startsWith("- ") -> Row {
+                Text("•  ", style = MaterialTheme.typography.bodyMedium)
+                Text(
+                    text = line.removePrefix("- "),
+                    style = MaterialTheme.typography.bodyMedium,
+                    modifier = Modifier.weight(1f)
+                )
+            }
+            line.isBlank() -> Spacer(Modifier.height(4.dp))
+            else -> Text(text = line, style = MaterialTheme.typography.bodyMedium)
+        }
+    }
+}
+
+/** Тот же паттерн, что и на сервере (server/src/http.js, EMAIL_RE). */
+private fun isValidEmail(value: String): Boolean =
+    value.trim().matches(Regex("^[^\\s@]{1,64}@[^\\s@]{1,190}\\.[^\\s@]{2,}$"))
 
 private fun purchaseStatusLabel(status: String): Int = when (status) {
     ProViewModel.STATUS_SUCCEEDED -> R.string.pro_purchase_status_succeeded

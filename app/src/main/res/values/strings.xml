@@ -205,6 +205,10 @@
     <string name="pro_email_consent">Согласен на обработку персональных данных</string>
     <string name="pro_email_send">Отправить</string>
     <string name="pro_email_no_app">Не найдено приложение для почты</string>
+    <string name="pro_email_invalid">Проверьте адрес электронной почты</string>
+    <string name="pro_privacy_link">Политика обработки персональных данных</string>
+    <string name="privacy_title">Политика обработки персональных данных</string>
+    <string name="privacy_close">Закрыть</string>
     <string name="pro_email_subject">Заказ № %1$s — Pro активирован</string>
     <string name="pro_email_body">Здравствуйте!\n\nОплата по заказу № %1$s от %2$s на сумму 499 ₽ получена, Pro-функции активированы.\n\nСохраните номер заказа — он нужен, чтобы восстановить активацию на новом устройстве.\n\nПоддержка: slide_krd@mail.ru</string>
     <string name="pro_error_network">Нет соединения с интернетом. Проверьте подключение и попробуйте снова.</string>
