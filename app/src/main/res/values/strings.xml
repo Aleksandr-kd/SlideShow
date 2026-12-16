@@ -111,6 +111,9 @@
     <string name="trial_failed_title">Не удалось запустить пробный период</string>
     <string name="trial_failed_message">Проверьте подключение к интернету и попробуйте снова.</string>
     <string name="trial_reminder_title">Пробный период заканчивается</string>
+    <string name="demo_photo_counter">Демо-режим: %1$d из 10 фото</string>
+    <string name="demo_limit_title">Демо-режим</string>
+    <string name="demo_limit_message">В демо-режиме можно выбрать не больше 10 фото. Ранее выбранные фото сохранены, а показ ограничен первыми 10.</string>
     <string name="trial_reminder_last_day">Сегодня последний день пробного периода. После него останутся до 10 фото и без музыки.</string>
     <plurals name="trial_reminder_days">
         <item quantity="one">Остался %1$d день пробного периода. После него останутся до 10 фото и без музыки.</item>

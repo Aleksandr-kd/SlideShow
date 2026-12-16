@@ -7,6 +7,7 @@ import androidx.lifecycle.viewModelScope
 import com.example.slideshow.data.ImageRepository
 import com.example.slideshow.data.MusicRepository
 import com.example.slideshow.data.SettingsRepository
+import com.example.slideshow.license.DemoLimits
 import com.example.slideshow.license.LicenseRepository
 import com.example.slideshow.license.LicenseState
 import com.example.slideshow.model.MusicConfig
@@ -57,8 +58,16 @@ data class SelectionUiState(
     val addError: Boolean = false,
     // Напоминание об окончании триала (блок 58.2): показывается один раз на
     // 10-й день (stage=1) и один раз на 14-й (stage=2).
-    val trialReminder: TrialReminder? = null
-)
+    val trialReminder: TrialReminder? = null,
+    // Текущее состояние лицензии (блок 58.3): в демо действует лимит фото.
+    val licenseState: LicenseState = LicenseState.Demo,
+    // Пользователь пытался добавить фото сверх демо-лимита (показать диалог).
+    val demoLimitReached: Boolean = false
+) {
+    val isDemo: Boolean get() = licenseState is LicenseState.Demo
+    /** Сколько фото из списка доступно в демо (для счётчика «N из 10»). */
+    val demoPhotoCount: Int get() = minOf(images.size, DemoLimits.PHOTO_LIMIT)
+}
 
 /** [daysLeft] — сколько дней (включая текущий) осталось до конца триала. */
 data class TrialReminder(val stage: Int, val daysLeft: Int)
@@ -137,6 +146,9 @@ class SelectionViewModel(
 
         refreshResumeState()
         viewModelScope.launch { refreshTrialReminder() }
+        licenseRepository.state
+            .onEach { state -> _uiState.update { it.copy(licenseState = state) } }
+            .launchIn(viewModelScope)
 
         viewModelScope.launch {
             mutationMutex.withLock {
@@ -184,6 +196,7 @@ class SelectionViewModel(
     // в DataStore, чтобы не повторять напоминание после каждого сворачивания.
     private suspend fun refreshTrialReminder() {
         val state = licenseRepository.currentState()
+        _uiState.update { it.copy(licenseState = state) }
         if (state !is LicenseState.Trial) {
             _uiState.update { it.copy(trialReminder = null) }
             return
@@ -230,8 +243,32 @@ class SelectionViewModel(
                     it.copy(loading = true, loadingSource = source, addError = false)
                 }
                 try {
-                    withContext(Dispatchers.IO) {
-                        uris.forEach { imageRepository.addSource(it) }
+                    val demo = licenseRepository.currentState() is LicenseState.Demo
+                    var remaining = if (demo) {
+                        (DemoLimits.PHOTO_LIMIT - _uiState.value.images.size).coerceAtLeast(0)
+                    } else {
+                        Int.MAX_VALUE
+                    }
+                    var limitReached = false
+                    if (demo && remaining == 0) {
+                        limitReached = true
+                    } else {
+                        withContext(Dispatchers.IO) {
+                            uris.forEach { uri ->
+                                if (demo && remaining <= 0) {
+                                    limitReached = true
+                                    return@forEach
+                                }
+                                val result = imageRepository.addSourceLimited(uri, remaining)
+                                if (demo) {
+                                    remaining -= result.added
+                                    if (result.truncated) limitReached = true
+                                }
+                            }
+                        }
+                    }
+                    if (limitReached) {
+                        _uiState.update { it.copy(demoLimitReached = true) }
                     }
                 } catch (e: Exception) {
                     // Грант могли отозвать между выбором и чтением, провайдер —
@@ -247,6 +284,10 @@ class SelectionViewModel(
 
     fun clearAddError() {
         _uiState.update { it.copy(addError = false) }
+    }
+
+    fun clearDemoLimit() {
+        _uiState.update { it.copy(demoLimitReached = false) }
     }
 
     fun removeImage(uri: Uri) {

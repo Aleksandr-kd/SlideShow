@@ -129,13 +129,25 @@ class ImageRepository(
     // Emits current list to any collector that subscribes later.
     fun observeUris(): Flow<List<Uri>> = uris.flowOn(Dispatchers.IO)
 
+    /** Результат добавления источника: сколько добавлено и упёрлись ли в лимит. */
+    data class AddResult(val added: Int, val truncated: Boolean)
+
     // Adds a file or a tree. If it is a directory (tree URI), walks it recursively
     // and adds only images (MIME image/*), skipping video. The walk streams the
     // growing list in batches (batchSize), so the UI updates progressively instead
     // of waiting for the whole tree before showing anything.
-    suspend fun addSource(uri: Uri): Int {
+    suspend fun addSource(uri: Uri): Int = addSourceLimited(uri, Int.MAX_VALUE).added
+
+    /**
+     * Как [addSource], но добавляет не больше [maxNew] новых URI (демо-лимит,
+     * блок 58.3). Уже выбранные фото не трогаются; лишние новые не добавляются,
+     * а [AddResult.truncated] сообщает, что пользователь упёрся в лимит.
+     */
+    suspend fun addSourceLimited(uri: Uri, maxNew: Int): AddResult {
+        val limit = maxNew.coerceAtLeast(0)
         val existing = getUris().toMutableSet()
         val added = mutableListOf<Uri>()
+        var truncated = false
 
         if (isTreeUri(uri)) {
             // Продлеваем (persistable) доступ к дереву до перезапуска, иначе после
@@ -144,6 +156,10 @@ class ImageRepository(
             val doc = DocumentFile.fromTreeUri(context, uri)
             var sinceLastSave = 0
             val collected = collectImages(doc, maxCollectedFiles) { child ->
+                if (added.size >= limit) {
+                    truncated = true
+                    return@collectImages
+                }
                 if (existing.add(child.uri)) {
                     added.add(child.uri)
                     sinceLastSave++
@@ -160,6 +176,9 @@ class ImageRepository(
                 Log.w(TAG, "Достигнут лимит $maxCollectedFiles файлов при обходе дерева")
             }
         } else {
+            if (limit <= 0) {
+                return AddResult(added = 0, truncated = true)
+            }
             val mime = context.contentResolver.getType(uri) ?: ""
             if (isImage(queryDisplayName(uri), mime)) {
                 val stored = makePersistent(uri)
@@ -168,7 +187,7 @@ class ImageRepository(
             }
         }
         saveUris(existing.toList())
-        return added.size
+        return AddResult(added = added.size, truncated = truncated)
     }
 
     // Photo Picker grants a temporary Uri that is lost after a restart. Fix:

@@ -288,6 +288,18 @@ fun SelectionScreen(
                                     musicFailed = uiState.musicError != null,
                                     onPickMusic = { showMusicSheet = true }
                                 )
+                                // Демо-режим (блок 58.3): счётчик «N из 10», чтобы
+                                // лимит не был сюрпризом при добавлении фото.
+                                if (uiState.isDemo) {
+                                    Text(
+                                        text = stringResource(
+                                            R.string.demo_photo_counter,
+                                            uiState.demoPhotoCount
+                                        ),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
                                 if (uiState.images.isNotEmpty()) {
                                     ManagePanel(
                                         selectedCount = selectedUris.size,
@@ -572,6 +584,21 @@ fun SelectionScreen(
             text = { Text(stringResource(messageRes)) },
             confirmButton = {
                 TextButton(onClick = { viewModel.clearMusicError() }) {
+                    Text(stringResource(R.string.action_ok))
+                }
+            }
+        )
+    }
+
+    // Демо-лимит (блок 58.3): явный текст при отказе добавить фото сверх 10,
+    // а не молчаливое игнорирование.
+    if (uiState.demoLimitReached) {
+        AlertDialog(
+            onDismissRequest = { viewModel.clearDemoLimit() },
+            title = { Text(stringResource(R.string.demo_limit_title)) },
+            text = { Text(stringResource(R.string.demo_limit_message)) },
+            confirmButton = {
+                TextButton(onClick = { viewModel.clearDemoLimit() }) {
                     Text(stringResource(R.string.action_ok))
                 }
             }

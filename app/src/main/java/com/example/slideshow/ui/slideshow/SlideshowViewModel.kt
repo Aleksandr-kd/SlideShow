@@ -6,6 +6,9 @@ import androidx.lifecycle.viewModelScope
 import com.example.slideshow.audio.MusicController
 import com.example.slideshow.data.ImageRepository
 import com.example.slideshow.data.SettingsRepository
+import com.example.slideshow.license.DemoLimits
+import com.example.slideshow.license.LicenseRepository
+import com.example.slideshow.license.LicenseState
 import com.example.slideshow.model.MusicConfig
 import com.example.slideshow.model.PlayOrder
 import com.example.slideshow.model.TransitionMode
@@ -40,7 +43,10 @@ data class SlideshowUiState(
     val transition: TransitionMode = TransitionMode.CROSSFADE,
     val transitionSpeed: TransitionSpeed = TransitionSpeed.SLOW,
     val playing: Boolean = true,
-    val music: MusicConfig = MusicConfig()
+    val music: MusicConfig = MusicConfig(),
+    // Снимок демо-режима на сессию показа (блок 58.3/58.5): ограничивает показ
+    // первыми 10 фото; во время показа не пересчитывается.
+    val demoMode: Boolean = false
 ) {
     val current: Uri? get() = images.getOrNull(order.getOrNull(position) ?: 0)
     val next: Uri?
@@ -65,7 +71,8 @@ private const val FRAME_SHOW_TIMEOUT_MS = 12_000L
 class SlideshowViewModel(
     private val imageRepository: ImageRepository,
     private val settingsRepository: SettingsRepository,
-    private val musicController: MusicController
+    private val musicController: MusicController,
+    private val licenseRepository: LicenseRepository
 ) : ViewModel() {
 
     // Сериализует доступ к playJob, чтобы исключить гонку между коллектором
@@ -113,7 +120,12 @@ class SlideshowViewModel(
         // FE-M1: начальный список грузим в IO. observeUris() ниже может прислать
         // его первым — тогда второй раз не перезаписываем уже показанный набор.
         viewModelScope.launch {
-            val uris = withContext(Dispatchers.IO) { imageRepository.getUris() }
+            // Снимок режима на старте показа: переход TRIAL → DEMO не должен
+            // обрывать уже идущее слайд-шоу (блок 58.5).
+            val demo = licenseRepository.currentState() is LicenseState.Demo
+            _uiState.update { it.copy(demoMode = demo) }
+            val allUris = withContext(Dispatchers.IO) { imageRepository.getUris() }
+            val uris = if (demo) allUris.take(DemoLimits.PHOTO_LIMIT) else allUris
             if (uris.isNotEmpty()) {
                 _uiState.update { state ->
                     if (state.images.isEmpty()) {
@@ -132,7 +144,14 @@ class SlideshowViewModel(
         // Актуальный список картинок: если картинки добавили/удалили, пока слайдшоу
         // открыто — подхватываем без пересоздания VM (фикс расимметрии кэша).
         imageRepository.observeUris()
-            .onEach { uris ->
+            .onEach { allUris ->
+                // В демо показываем только первые 10 фото; сам список в
+                // хранилище не трогаем (ранее выбранные фото сохранены).
+                val uris = if (_uiState.value.demoMode) {
+                    allUris.take(DemoLimits.PHOTO_LIMIT)
+                } else {
+                    allUris
+                }
                 _uiState.update { state ->
                     // Список не менялся (типично для replay-эмиссии при входе на экран) —
                     // порядок и позицию не пересоздаём, чтобы shuffle не перетасовывался
