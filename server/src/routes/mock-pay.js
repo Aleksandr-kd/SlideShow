@@ -27,6 +27,11 @@ async function handleMockPay(event) {
   if (!order) throw new HttpError(404, 'order_not_found');
   if (order.revoked) throw new HttpError(409, 'order_revoked');
 
+  const cancel = queryParam(event, 'cancel') === '1';
+  if (cancel && order.status === 'pending') {
+    order.status = 'mock_canceled';
+    await repo.updateOrder(order);
+  }
   const confirm = queryParam(event, 'confirm') === '1';
   if (confirm && order.status === 'pending') {
     order.status = 'mock_paid';

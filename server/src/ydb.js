@@ -1,8 +1,62 @@
 'use strict';
 
 const ydb = require('ydb-sdk');
+const grpc = require('@grpc/grpc-js');
 const { Driver, getCredentialsFromEnv, TypedValues } = ydb;
 const { config } = require('./config');
+
+/**
+ * Токен сервисного аккаунта Cloud Function из metadata-сервиса Yandex Cloud.
+ * ydb-sdk MetadataAuthService требует @yandex-cloud/nodejs-sdk, поэтому
+ * запрашиваем токен сами и отдаём его в формате x-ydb-auth-ticket.
+ */
+class CloudFunctionMetadataAuthService {
+  constructor() {
+    this.token = '';
+    this.expiresAt = 0;
+    this.pending = null;
+  }
+
+  async refreshToken() {
+    const url = process.env.YDB_METADATA_ENDPOINT
+      || 'http://169.254.169.254/computeMetadata/v1/instance/service-accounts/default/token';
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 3000);
+    try {
+      const response = await fetch(url, {
+        headers: { 'Metadata-Flavor': 'Google' },
+        signal: controller.signal,
+      });
+      if (!response.ok) throw new Error(`metadata http ${response.status}`);
+      const data = await response.json();
+      if (!data || !data.access_token) throw new Error('metadata token missing');
+      this.token = String(data.access_token);
+      const ttl = Number(data.expires_in) > 0 ? Number(data.expires_in) : 3600;
+      this.expiresAt = Date.now() + ttl * 1000;
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  async getAuthMetadata() {
+    if (!this.token || Date.now() >= this.expiresAt - 60000) {
+      if (!this.pending) {
+        this.pending = this.refreshToken().finally(() => {
+          this.pending = null;
+        });
+      }
+      await this.pending;
+    }
+    const metadata = new grpc.Metadata();
+    metadata.add('x-ydb-auth-ticket', this.token);
+    return metadata;
+  }
+}
+
+function createAuthService() {
+  if (config.ydbMetadataCredentials) return new CloudFunctionMetadataAuthService();
+  return getCredentialsFromEnv();
+}
 
 let driverPromise = null;
 let driverInstance = null;
@@ -14,7 +68,7 @@ function createDriver() {
   const driver = new Driver({
     endpoint: config.ydbEndpoint,
     database: config.ydbDatabase,
-    authService: getCredentialsFromEnv(),
+    authService: createAuthService(),
   });
   driverInstance = driver;
   return driver;

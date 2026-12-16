@@ -30,6 +30,7 @@ const config = {
   licenseKid: env('LICENSE_KID', 'k1'),
   ydbEndpoint: env('YDB_ENDPOINT'),
   ydbDatabase: env('YDB_DATABASE'),
+  ydbMetadataCredentials: env('YDB_METADATA_CREDENTIALS') === '1',
   yookassaShopId: env('YOOKASSA_SHOP_ID'),
   yookassaSecretKey: env('YOOKASSA_SECRET_KEY'),
   yookassaApiUrl: env('YOOKASSA_API_URL', 'https://api.yookassa.ru/v3').replace(/\/+$/, ''),
