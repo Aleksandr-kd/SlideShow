@@ -44,6 +44,7 @@ class SlideShowApplication : Application(), ImageLoaderFactory {
             verifier = LicenseVerifier.fromResources(this),
             expectedPackage = packageName,
             expectedDev = DeviceIdentity.get(this),
+            installInfo = installInfo,
             scope = appScope
         )
     }

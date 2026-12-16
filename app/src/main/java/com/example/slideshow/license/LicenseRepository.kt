@@ -15,14 +15,15 @@ import kotlinx.coroutines.flow.stateIn
  * хранилища (булев флаг «pro=true» не является источником истины). Смена
  * состояния применяется без перезапуска приложения через [StateFlow].
  *
- * Пока реализован только путь Pro; Grandfathered (блок 56) и Trial (блок 58)
- * добавятся в [fallbackState] / [stateFor].
+ * Приоритет: Pro (валидная лицензия) → Grandfathered (блок 56) → Trial (блок 58)
+ * → Demo.
  */
 class LicenseRepository(
     private val settingsRepository: SettingsRepository,
     private val verifier: LicenseVerifier?,
     private val expectedPackage: String,
     private val expectedDev: String,
+    private val installInfo: InstallInfo,
     scope: CoroutineScope
 ) {
     val state: StateFlow<LicenseState> = settingsRepository.proLicense
@@ -39,5 +40,7 @@ class LicenseRepository(
     private fun stateFor(payload: LicensePayload?): LicenseState =
         if (payload != null) LicenseState.Pro else fallbackState()
 
-    private fun fallbackState(): LicenseState = LicenseState.Demo
+    private fun fallbackState(): LicenseState =
+        if (Grandfathering.isGrandfathered(installInfo)) LicenseState.Grandfathered
+        else LicenseState.Demo
 }
