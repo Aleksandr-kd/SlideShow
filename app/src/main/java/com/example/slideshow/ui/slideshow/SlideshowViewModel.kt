@@ -13,6 +13,7 @@ import com.example.slideshow.model.MusicConfig
 import com.example.slideshow.model.PlayOrder
 import com.example.slideshow.model.TransitionMode
 import com.example.slideshow.model.TransitionSpeed
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -111,6 +112,11 @@ class SlideshowViewModel(
     private val _uiState = MutableStateFlow(SlideshowUiState())
     val uiState: StateFlow<SlideshowUiState> = _uiState.asStateFlow()
 
+    // Режим показа определяется один раз в начале сессии (блок 58.5).
+    // Музыкальные коллбэки из LaunchedEffect ждут этот результат, чтобы в демо
+    // не записать выбор музыки в DataStore до окончания чтения DataStore.
+    private val demoModeResolved = CompletableDeferred<Boolean>()
+
     init {
         // Новая сессия показа: MusicController снова принимает configure/play.
         // Без этого после stop() предыдущего показа поздняя эмиссия DataStore
@@ -124,9 +130,13 @@ class SlideshowViewModel(
         // его первым — тогда второй раз не перезаписываем уже показанный набор.
         viewModelScope.launch {
             // Снимок режима на старте показа: переход TRIAL → DEMO не должен
-            // обрывать уже идущее слайд-шоу (блок 58.5).
+            // обрывать уже идущее слайд-шоу (блок 58.5). refresh() обновляет
+            // общее состояние лицензии для остального UI.
             val demo = licenseRepository.currentState() is LicenseState.Demo
+            licenseRepository.refresh()
+            demoModeResolved.complete(demo)
             _uiState.update { it.copy(demoMode = demo) }
+            syncMusic()
             val allUris = withContext(Dispatchers.IO) { imageRepository.getUris() }
             val uris = if (demo) allUris.take(DemoLimits.PHOTO_LIMIT) else allUris
             if (uris.isNotEmpty()) {
@@ -257,22 +267,25 @@ class SlideshowViewModel(
     // Второй вопрос диалога запуска: пользователь явно решает, играть ли музыка
     // в этом показе. Значение сразу уходит в плеер и сохраняется в DataStore.
     fun setMusicEnabledForSession(enabled: Boolean) {
-        // В демо музыка заблокирована и выбор не сохраняется в DataStore:
-        // состояние, выставленное в Pro/триале, должно пережить демо-режим.
-        if (_uiState.value.demoMode) {
-            musicController.setEnabled(false)
-            _uiState.update { it.copy(music = it.music.copy(enabled = false)) }
+        viewModelScope.launch {
+            // В демо музыка заблокирована и выбор не сохраняется в DataStore:
+            // состояние, выставленное в Pro/триале, должно пережить демо-режим.
+            if (demoModeResolved.await()) {
+                musicController.setEnabled(false)
+                _uiState.update { it.copy(music = it.music.copy(enabled = false)) }
+                syncMusic()
+                return@launch
+            }
+            musicController.setEnabled(enabled)
+            _uiState.update { it.copy(music = it.music.copy(enabled = enabled)) }
             syncMusic()
-            return
+            settingsRepository.setMusicEnabled(enabled)
         }
-        musicController.setEnabled(enabled)
-        _uiState.update { it.copy(music = it.music.copy(enabled = enabled)) }
-        syncMusic()
-        viewModelScope.launch { settingsRepository.setMusicEnabled(enabled) }
     }
 
     // Кнопка динамика в контролах слайд-шоу — быстрый mute/unmute без выхода.
     fun toggleMusic() {
+        if (_uiState.value.demoMode) return
         setMusicEnabledForSession(!_uiState.value.music.enabled)
     }
 
@@ -285,11 +298,11 @@ class SlideshowViewModel(
     // Старт музыки для нового показа: «Продолжить музыку» встаёт на позицию,
     // сохранённую при прошлом выходе, «Музыка с начала» — на первый трек.
     fun startMusicSession(continueMusic: Boolean) {
-        if (_uiState.value.demoMode) {
-            musicController.stop()
-            return
-        }
         viewModelScope.launch {
+            if (demoModeResolved.await()) {
+                musicController.stop()
+                return@launch
+            }
             val saved = if (continueMusic) {
                 settingsRepository.loadMusicPosition()?.let { (index, positionMs) ->
                     MusicController.MusicPosition(index, positionMs)

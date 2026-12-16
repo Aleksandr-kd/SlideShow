@@ -196,6 +196,9 @@ class SelectionViewModel(
     // в DataStore, чтобы не повторять напоминание после каждого сворачивания.
     private suspend fun refreshTrialReminder() {
         val state = licenseRepository.currentState()
+        // Пересчёт TRIAL → DEMO применяется при возврате на экран выбора /
+        // следующем запуске, а не таймером во время показа (блок 58.5).
+        licenseRepository.refresh()
         _uiState.update { it.copy(licenseState = state) }
         if (state !is LicenseState.Trial) {
             _uiState.update { it.copy(trialReminder = null) }
