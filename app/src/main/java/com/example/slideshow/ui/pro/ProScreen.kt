@@ -105,7 +105,7 @@ fun ProScreen(
 
             val isPro = uiState.licenseState is LicenseState.Pro ||
                 uiState.licenseState is LicenseState.Grandfathered
-            if (!isPro) {
+            if (!isPro && uiState.pendingOrder == null) {
                 ProOfferCard(
                     buying = uiState.buying,
                     onBuy = viewModel::startCheckout
@@ -116,7 +116,8 @@ fun ProScreen(
                 PendingOrderCard(
                     order = order,
                     polling = uiState.polling,
-                    onOpen = viewModel::openPendingPayment
+                    onOpen = viewModel::openPendingPayment,
+                    onCheckAgain = viewModel::retryStatus
                 )
             }
 
@@ -140,6 +141,35 @@ fun ProScreen(
             text = { Text(error.message()) },
             confirmButton = {
                 TextButton(onClick = viewModel::dismissError) {
+                    Text(stringResource(R.string.action_ok))
+                }
+            }
+        )
+    }
+
+    uiState.notice?.let { notice ->
+        AlertDialog(
+            onDismissRequest = viewModel::dismissNotice,
+            title = {
+                Text(
+                    stringResource(
+                        when (notice) {
+                            ProNotice.PAYMENT_CANCELED -> R.string.pro_payment_canceled_title
+                        }
+                    )
+                )
+            },
+            text = {
+                Text(
+                    stringResource(
+                        when (notice) {
+                            ProNotice.PAYMENT_CANCELED -> R.string.pro_payment_canceled_message
+                        }
+                    )
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = viewModel::dismissNotice) {
                     Text(stringResource(R.string.action_ok))
                 }
             }
@@ -308,7 +338,8 @@ private fun FeatureRow(text: String) {
 private fun PendingOrderCard(
     order: PendingOrder,
     polling: Boolean,
-    onOpen: () -> Unit
+    onOpen: () -> Unit,
+    onCheckAgain: () -> Unit
 ) {
     Surface(
         shape = RoundedCornerShape(20.dp),
@@ -320,9 +351,18 @@ private fun PendingOrderCard(
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Text(
-                text = stringResource(R.string.pro_order_created, order.oid),
+                text = stringResource(R.string.pro_payment_title),
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.SemiBold
+            )
+            Text(
+                text = stringResource(R.string.pro_order_number, order.oid),
+                style = MaterialTheme.typography.bodyMedium
+            )
+            Text(
+                text = stringResource(R.string.pro_payment_message),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
             )
             if (polling) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -336,6 +376,13 @@ private fun PendingOrderCard(
                         style = MaterialTheme.typography.bodyMedium
                     )
                 }
+            }
+            Button(
+                onClick = onCheckAgain,
+                enabled = !polling,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(stringResource(R.string.pro_check_again))
             }
             OutlinedButton(
                 onClick = onOpen,

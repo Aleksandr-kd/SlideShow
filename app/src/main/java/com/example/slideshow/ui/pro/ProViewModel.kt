@@ -3,6 +3,7 @@ package com.example.slideshow.ui.pro
 import android.os.SystemClock
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.slideshow.data.SettingsRepository
 import com.example.slideshow.license.ApiResult
 import com.example.slideshow.license.OrderStatusResult
 import com.example.slideshow.license.LicenseApi
@@ -21,6 +22,11 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+
+/** Разовое уведомление экрана Pro, локализуется в UI. */
+enum class ProNotice {
+    PAYMENT_CANCELED
+}
 
 /** Ошибка экрана Pro, локализуется в UI. */
 enum class ProError {
@@ -43,6 +49,7 @@ data class ProUiState(
     val openPayUrl: String? = null,
     // Идёт опрос /status после возврата из оплаты.
     val polling: Boolean = false,
+    val notice: ProNotice? = null,
     val error: ProError? = null
 )
 
@@ -52,6 +59,7 @@ data class ProUiState(
  * включается без перезапуска приложения.
  */
 class ProViewModel(
+    private val settingsRepository: SettingsRepository,
     private val licenseApi: LicenseApi,
     private val licenseRepository: LicenseRepository,
     private val devCode: String
@@ -69,6 +77,26 @@ class ProViewModel(
         licenseRepository.state
             .onEach { state -> _uiState.update { it.copy(licenseState = state) } }
             .launchIn(viewModelScope)
+        loadPendingOrder()
+    }
+
+    /**
+     * Поднимаем сохранённый неоплаченный заказ (блок 59.3): если приложение
+     * закрыли во время оплаты, после запуска оставляем «Оплата обрабатывается»
+     * и один раз проверяем /status — вдруг оплата уже подтвердилась.
+     */
+    private fun loadPendingOrder() {
+        viewModelScope.launch {
+            val pending = withContext(Dispatchers.IO) { settingsRepository.getPendingOrder() }
+                ?: return@launch
+            if (licenseRepository.currentState() is LicenseState.Pro) {
+                withContext(Dispatchers.IO) { settingsRepository.clearPendingOrder() }
+                return@launch
+            }
+            _uiState.update { it.copy(pendingOrder = pending) }
+            val result = withContext(Dispatchers.IO) { licenseApi.orderStatus(pending.oid) }
+            handleStatus(result)
+        }
     }
 
     /** `POST /order` → сохранить заказ и открыть страницу оплаты. */
@@ -90,6 +118,7 @@ class ProViewModel(
                         amountRub = result.value.amountRub,
                         createdAt = System.currentTimeMillis()
                     )
+                    withContext(Dispatchers.IO) { settingsRepository.savePendingOrder(order) }
                     _uiState.update {
                         it.copy(
                             buying = false,
@@ -136,8 +165,19 @@ class ProViewModel(
         startPolling(pending.oid)
     }
 
+    /** Кнопка «Проверить снова» на карточке «Оплата обрабатывается». */
+    fun retryStatus() {
+        val pending = _uiState.value.pendingOrder ?: return
+        if (_uiState.value.polling) return
+        startPolling(pending.oid)
+    }
+
     fun dismissError() {
         _uiState.update { it.copy(error = null) }
+    }
+
+    fun dismissNotice() {
+        _uiState.update { it.copy(notice = null) }
     }
 
     private fun startPolling(oid: String) {
@@ -148,7 +188,7 @@ class ProViewModel(
                 val deadline = SystemClock.elapsedRealtime() + POLL_TIMEOUT_MS
                 while (isActive) {
                     val result = withContext(Dispatchers.IO) { licenseApi.orderStatus(oid) }
-                    if (handleStatus(oid, result)) return@launch
+                    if (handleStatus(result)) return@launch
                     val left = deadline - SystemClock.elapsedRealtime()
                     if (left <= 0L) break
                     delay(minOf(POLL_INTERVAL_MS, left))
@@ -160,12 +200,13 @@ class ProViewModel(
     }
 
     /** true — опрос нужно прекратить (успех, отмена или неустранимая ошибка). */
-    private suspend fun handleStatus(oid: String, result: ApiResult<OrderStatusResult>): Boolean {
+    private suspend fun handleStatus(result: ApiResult<OrderStatusResult>): Boolean {
         when (result) {
             is ApiResult.Ok -> when (result.value.status) {
                 "succeeded" -> {
                     val raw = result.value.license
                     if (raw != null && licenseRepository.saveLicense(raw) != null) {
+                        withContext(Dispatchers.IO) { settingsRepository.clearPendingOrder() }
                         _uiState.update {
                             it.copy(pendingOrder = null, polling = false, error = null)
                         }
@@ -177,7 +218,10 @@ class ProViewModel(
                     return true
                 }
                 "canceled" -> {
-                    _uiState.update { it.copy(pendingOrder = null) }
+                    withContext(Dispatchers.IO) { settingsRepository.clearPendingOrder() }
+                    _uiState.update {
+                        it.copy(pendingOrder = null, notice = ProNotice.PAYMENT_CANCELED)
+                    }
                     return true
                 }
                 else -> return false
@@ -187,7 +231,10 @@ class ProViewModel(
                 when (result.code) {
                     null -> return false
                     "order_not_found", "order_revoked" -> {
-                        _uiState.update { it.copy(error = ProError.ORDER_CREATE) }
+                        withContext(Dispatchers.IO) { settingsRepository.clearPendingOrder() }
+                        _uiState.update {
+                            it.copy(pendingOrder = null, error = ProError.ORDER_CREATE)
+                        }
                         return true
                     }
                     "rate_limited" -> {

@@ -18,6 +18,7 @@ import com.example.slideshow.model.Settings
 import com.example.slideshow.model.SlideshowSession
 import com.example.slideshow.model.StartButtonPosition
 import com.example.slideshow.model.ThemeMode
+import com.example.slideshow.model.PendingOrder
 import com.example.slideshow.model.TrialInfo
 import com.example.slideshow.model.TransitionMode
 import com.example.slideshow.model.SpeedPolicy
@@ -81,6 +82,10 @@ class SettingsRepository(private val context: Context) {
         val TRIAL_WELCOME_SHOWN = booleanPreferencesKey("trial_welcome_shown")
         // Напоминания на 10-й и 14-й день (блок 58.2): 0 — нет, 1/2 — показано.
         val TRIAL_REMINDER_STAGE = intPreferencesKey("trial_reminder_stage")
+
+        // Неоплаченный заказ (блоки 59.2, 59.3): JSON {oid, pay_url, amount_rub, created_at}.
+        // Хранится до подтверждения оплаты; при перезапуске по нему проверяется /status.
+        val PENDING_ORDER = stringPreferencesKey("pending_order")
     }
 
     val settings: Flow<Settings> = context.dataStore.data
@@ -350,6 +355,50 @@ class SettingsRepository(private val context: Context) {
         val startedAt = this[Keys.TRIAL_STARTED_AT] ?: 0L
         val until = this[Keys.TRIAL_UNTIL] ?: 0L
         return if (startedAt > 0L && until > startedAt) TrialInfo(startedAt, until) else null
+    }
+
+    // ---- Заказ в ожидании оплаты (блоки 59.2, 59.3) ----
+
+    val pendingOrder: Flow<PendingOrder?> = context.dataStore.data
+        .catch { e -> if (e is IOException) emit(emptyPreferences()) else throw e }
+        .map { it.readPendingOrder() }
+
+    suspend fun getPendingOrder(): PendingOrder? = try {
+        context.dataStore.data.first().readPendingOrder()
+    } catch (e: Exception) {
+        null
+    }
+
+    suspend fun savePendingOrder(order: PendingOrder) {
+        val json = JSONObject()
+            .put("oid", order.oid)
+            .put("pay_url", order.payUrl)
+            .put("amount_rub", order.amountRub)
+            .put("created_at", order.createdAt)
+            .toString()
+        context.dataStore.edit { it[Keys.PENDING_ORDER] = json }
+    }
+
+    suspend fun clearPendingOrder() {
+        context.dataStore.edit { it.remove(Keys.PENDING_ORDER) }
+    }
+
+    private fun androidx.datastore.preferences.core.Preferences.readPendingOrder(): PendingOrder? {
+        val raw = this[Keys.PENDING_ORDER] ?: return null
+        return runCatching {
+            val json = JSONObject(raw)
+            val oid = json.optString("oid", "")
+            if (oid.isEmpty()) {
+                null
+            } else {
+                PendingOrder(
+                    oid = oid,
+                    payUrl = json.optString("pay_url", ""),
+                    amountRub = json.optString("amount_rub", "499.00"),
+                    createdAt = json.optLong("created_at", 0L)
+                )
+            }
+        }.getOrNull()
     }
 
     // ---- Гейт первого запуска и защита часов (блок 56) ----

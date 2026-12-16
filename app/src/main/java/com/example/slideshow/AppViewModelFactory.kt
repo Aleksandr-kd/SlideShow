@@ -22,7 +22,7 @@ class AppViewModelFactory(private val app: SlideShowApplication) : ViewModelProv
             SlideshowViewModel::class.java ->
                 SlideshowViewModel(app.imageRepository, app.settingsRepository, app.musicController, app.licenseRepository) as T
             ProViewModel::class.java ->
-                ProViewModel(app.licenseApi, app.licenseRepository, DeviceIdentity.get(app)) as T
+                ProViewModel(app.settingsRepository, app.licenseApi, app.licenseRepository, DeviceIdentity.get(app)) as T
             else -> throw IllegalArgumentException("Unknown ViewModel class: ${modelClass.name}")
         }
     }
