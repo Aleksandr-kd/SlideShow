@@ -4,6 +4,7 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import com.example.slideshow.boot.BootReceiver
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -13,7 +14,8 @@ class MainActivity : ComponentActivity() {
         // (tapjacking). Иначе overlay мог нажать «Удалить всё» за пользователя.
         window.decorView.filterTouchesWhenObscured = true
         setContent {
-            SlideShowApp()
+            val autostart = intent?.getBooleanExtra(BootReceiver.EXTRA_AUTOSTART, false) == true
+            SlideShowApp(autostart = autostart)
         }
     }
 }

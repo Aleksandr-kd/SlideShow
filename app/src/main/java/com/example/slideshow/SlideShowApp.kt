@@ -12,6 +12,7 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import com.example.slideshow.license.LicenseState
 import com.example.slideshow.model.Settings
 import com.example.slideshow.ui.gate.LicenseGate
 import com.example.slideshow.ui.pro.ProScreen
@@ -23,6 +24,8 @@ import com.example.slideshow.ui.settings.SettingsScreen
 import com.example.slideshow.ui.settings.SettingsViewModel
 import com.example.slideshow.ui.slideshow.SlideshowScreen
 import com.example.slideshow.ui.slideshow.SlideshowViewModel
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 object Routes {
     const val SELECTION = "selection"
@@ -35,7 +38,7 @@ object Routes {
 }
 
 @Composable
-fun SlideShowApp() {
+fun SlideShowApp(autostart: Boolean = false) {
     val navController = rememberNavController()
     val app = LocalContext.current.applicationContext as? SlideShowApplication
         ?: error("Application must be SlideShowApplication (check AndroidManifest android:name)")
@@ -52,6 +55,23 @@ fun SlideShowApp() {
             licenseApi = app.licenseApi
         ) {
             AppUpdateHelper()
+            // Автозапуск (блок 61): открываем показ только для действующего Pro,
+            // и только если есть фото. Иначе остаёмся на экране выбора.
+            LaunchedEffect(autostart) {
+                if (!autostart) return@LaunchedEffect
+                val canStart = withContext(Dispatchers.IO) {
+                    val state = app.licenseRepository.currentState()
+                    val pro = state is LicenseState.Pro || state is LicenseState.Grandfathered
+                    pro && app.imageRepository.getUris().isNotEmpty()
+                }
+                if (canStart) {
+                    navController.navigate(
+                        Routes.slideshow(resume = true, music = true, continueMusic = true)
+                    ) {
+                        launchSingleTop = true
+                    }
+                }
+            }
             NavHost(navController = navController, startDestination = Routes.SELECTION) {
                 composable(Routes.SELECTION) {
                     val vm: SelectionViewModel = viewModel(factory = factory)
