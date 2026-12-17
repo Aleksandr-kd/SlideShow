@@ -410,6 +410,7 @@
   - [ ] 62.3. `versionCode = 16`, `versionName = "3.2"`
   - [ ] 62.4. Сборка release, аудит манифеста (INTERNET нужен, `RECEIVE_BOOT_COMPLETED` возвращён, `BILLING` остаётся удалённым — свой биллинг не используем), ProGuard keep для JNI-классов лицензии, проверка отсутствия логов
   - [ ] 62.5. Подписанный APK через `build-release.sh`, MD5/SHA-256 в чат, чек-лист публикации
+  - [ ] 62.6. После проверки монетизации: пересобрать `libheif_jni.so` и `libc++_shared.so` из `aliyun/heif-decoder-lib` (libheif 1.18.0b, libde265 1.0.8) с NDK r28 + `ANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON` под 4 ABI и заменить через `jniLibs`/`packagingOptions` (Java API `HeifNative`/`HeifInfo` и `HeicDecoder` не менять), чтобы убрать предупреждение Android о 16 KB. Добавить LGPL-уведомление о libheif/libde265 в политику/настройки (не при запуске). Проверка: `readelf` LOAD `0x4000` у всех `.so`, `zipalign -c -P 16 4`, HEIC на 4 KB и 16 KB
 
 - [ ] 63. Документы, декларации RuStore и организационные шаги:
   - [x] 63.1. Оферта (что продаётся, цена, срок 12 месяцев, привязка к устройству, порядок возврата) и политика обработки ПД — черновики готовит агент, утверждает пользователь (`docs/offer.md`, `docs/privacy.md`; вписать ФИО и ИНН)
