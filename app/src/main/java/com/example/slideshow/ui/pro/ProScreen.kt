@@ -187,11 +187,6 @@ fun ProScreen(
                     onDoubleClick = copyDevCode
                 )
             )
-            Text(
-                text = stringResource(R.string.pro_dev_code_hint),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
         }
     }
 
@@ -693,18 +688,13 @@ private fun EmailDialog(
                 )
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Checkbox(checked = consent, onCheckedChange = { consent = it })
-                    Column {
-                        Text(
-                            text = stringResource(R.string.pro_email_consent),
-                            style = MaterialTheme.typography.bodySmall
-                        )
-                        Text(
-                            text = stringResource(R.string.pro_privacy_link),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.clickable { onOpenPrivacy() }
-                        )
-                    }
+                    // Один кликабельный текст согласия: открывает политику.
+                    Text(
+                        text = stringResource(R.string.pro_email_consent),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.clickable { onOpenPrivacy() }
+                    )
                 }
             }
         },
