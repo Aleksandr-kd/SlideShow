@@ -3,7 +3,6 @@ package com.example.slideshow.boot
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
-import com.example.slideshow.MainActivity
 import com.example.slideshow.SlideShowApplication
 import com.example.slideshow.license.LicenseState
 import kotlinx.coroutines.CoroutineScope
@@ -18,10 +17,11 @@ import kotlinx.coroutines.launch
  * - пользователь включил «Запускать при включении» в настройках;
  * - лицензия действует (Pro или Grandfathered).
  *
- * На Android 10+ фоновый запуск Activity из broadcast может быть ограничен
- * системой; на ТВ/приставках и большинстве прошивок запуск проходит. Для
- * Xiaomi/Redmi дополнительно нужно разрешение автозапуска в MIUI (подсказка
- * есть в настройках приложения).
+ * На Android 10+ прямой запуск Activity из BOOT_COMPLETED блокируется
+ * системой. Поэтому показываем high-priority уведомление с full-screen intent:
+ * при разрешении на полноэкранные уведомления система откроет Activity сама,
+ * иначе пользователь запустит показ нажатием. Для Xiaomi/Redmi дополнительно
+ * нужно разрешение автозапуска в MIUI (подсказка в настройках приложения).
  */
 class BootReceiver : BroadcastReceiver() {
 
@@ -42,11 +42,10 @@ class BootReceiver : BroadcastReceiver() {
                 val isPro = state is LicenseState.Pro || state is LicenseState.Grandfathered
                 if (!isPro) return@launch
 
-                val launch = Intent(context, MainActivity::class.java).apply {
-                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                    putExtra(EXTRA_AUTOSTART, true)
-                }
-                context.startActivity(launch)
+                // Прямой startActivity из BOOT_COMPLETED блокируется на API 29+
+                // (Background activity launch blocked). Показываем high-priority
+                // уведомление с full-screen intent — штатный путь Android.
+                AutostartNotifier.show(context)
             } catch (e: Exception) {
                 // Автозапуск не должен ронять процесс; ничего не логируем.
             } finally {

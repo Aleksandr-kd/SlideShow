@@ -1,5 +1,14 @@
 package com.example.slideshow.ui.settings
 
+import android.Manifest
+import android.app.NotificationManager
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.os.Build
+import android.provider.Settings
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
@@ -60,6 +69,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -80,6 +90,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
@@ -91,6 +102,8 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.core.app.NotificationManagerCompat
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.slideshow.R
 import com.example.slideshow.data.SettingsRepository
@@ -128,6 +141,16 @@ fun SettingsScreen(
     val licenseState by viewModel.licenseState.collectAsStateWithLifecycle()
     val autostartAvailable = licenseState is LicenseState.Pro ||
         licenseState is LicenseState.Grandfathered
+    val context = LocalContext.current
+    val notificationsEnabled = NotificationManagerCompat.from(context).areNotificationsEnabled()
+    val fullScreenAllowed = if (Build.VERSION.SDK_INT >= 34) {
+        context.getSystemService(NotificationManager::class.java)?.canUseFullScreenIntent() == true
+    } else {
+        true
+    }
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { }
 
     val scrollState = rememberScrollState()
     var interfaceExpanded by rememberSaveable { mutableStateOf(false) }
@@ -208,6 +231,95 @@ fun SettingsScreen(
                 .padding(horizontal = 16.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
+            // Pro-фича: автозапуск при включении устройства (блок 61).
+            SettingsSection(stringResource(R.string.settings_autostart)) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    SettingIcon(Icons.Filled.PowerSettingsNew, active = autostartAvailable)
+                    Spacer(Modifier.width(12.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            stringResource(R.string.settings_autostart_title),
+                            style = MaterialTheme.typography.bodyLarge
+                        )
+                        Text(
+                            stringResource(R.string.settings_autostart_hint),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Switch(
+                        checked = settings.autostartEnabled,
+                        onCheckedChange = { enabled ->
+                            viewModel.setAutostartEnabled(enabled)
+                            if (enabled && Build.VERSION.SDK_INT >= 33 &&
+                                ContextCompat.checkSelfPermission(
+                                    context,
+                                    Manifest.permission.POST_NOTIFICATIONS
+                                ) != PackageManager.PERMISSION_GRANTED
+                            ) {
+                                notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                            }
+                        },
+                        enabled = autostartAvailable
+                    )
+                }
+                if (!autostartAvailable) {
+                    Text(
+                        text = stringResource(R.string.settings_autostart_pro),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                } else {
+                    Text(
+                        text = stringResource(R.string.settings_autostart_miui),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    if (!notificationsEnabled) {
+                        Text(
+                            text = stringResource(R.string.settings_autostart_notifications),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error
+                        )
+                        TextButton(onClick = {
+                            context.startActivity(
+                                Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
+                                    putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+                                }
+                            )
+                        }) {
+                            Text(stringResource(R.string.settings_autostart_open_settings))
+                        }
+                    }
+                    if (!fullScreenAllowed) {
+                        Text(
+                            text = stringResource(R.string.settings_autostart_fullscreen),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error
+                        )
+                        TextButton(onClick = {
+                            val intent = if (Build.VERSION.SDK_INT >= 34) {
+                                Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT).apply {
+                                    data = Uri.parse("package:${context.packageName}")
+                                }
+                            } else {
+                                Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                                    data = Uri.parse("package:${context.packageName}")
+                                }
+                            }
+                            runCatching { context.startActivity(intent) }
+                        }) {
+                            Text(stringResource(R.string.settings_autostart_open_settings))
+                        }
+                    }
+                }
+            }
+
             // Скорость показа — слайдер + ручной ввод (до 3 цифр, сек).
             SettingsCard {
                 var sliderIndex by remember(settings.speedMs) {
@@ -365,47 +477,6 @@ fun SettingsScreen(
             }
 
             // Переходы.
-            // Pro-фича: автозапуск при включении устройства (блок 61).
-            SettingsSection(stringResource(R.string.settings_autostart)) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    SettingIcon(Icons.Filled.PowerSettingsNew, active = autostartAvailable)
-                    Spacer(Modifier.width(12.dp))
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            stringResource(R.string.settings_autostart_title),
-                            style = MaterialTheme.typography.bodyLarge
-                        )
-                        Text(
-                            stringResource(R.string.settings_autostart_hint),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    Switch(
-                        checked = settings.autostartEnabled,
-                        onCheckedChange = { viewModel.setAutostartEnabled(it) },
-                        enabled = autostartAvailable
-                    )
-                }
-                Text(
-                    text = stringResource(
-                        if (autostartAvailable) R.string.settings_autostart_miui
-                        else R.string.settings_autostart_pro
-                    ),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = if (autostartAvailable) {
-                        MaterialTheme.colorScheme.onSurfaceVariant
-                    } else {
-                        MaterialTheme.colorScheme.primary
-                    }
-                )
-            }
-
             SettingsSection(stringResource(R.string.settings_transitions)) {
                 TransitionMode.entries.forEachIndexed { index, mode ->
                     if (index > 0) {

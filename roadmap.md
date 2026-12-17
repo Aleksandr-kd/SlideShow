@@ -400,7 +400,7 @@
 
 - [ ] 61. Pro-фича №1: автозапуск при включении устройства:
   - [x] 61.1. Вернуть `RECEIVE_BOOT_COMPLETED` в манифесте (сейчас `tools:node="remove"`, блок 18.8) — только вместе с реальной функциональностью
-  - [x] 61.2. `BootReceiver`: проверка `LicenseState == PRO` → запуск приложения/показа. Учесть ограничения background activity start на API 29+ (при необходимости — foreground service или full-screen intent); проверить на эмуляторе и реальном устройстве. Реализовано: проверка Pro/Grandfathered и настройки, запуск `MainActivity` с extra `autostart`; предупреждение о лимите API 29+ в коде
+  - [x] 61.2. `BootReceiver`: проверка `LicenseState == PRO` → запуск приложения/показа. Учесть ограничения background activity start на API 29+ (при необходимости — foreground service или full-screen intent); проверить на эмуляторе и реальном устройстве. Реализовано: проверка Pro/Grandfathered и настройки; прямой `startActivity` на API 29+ блокируется (`Background activity launch blocked`), поэтому показывается high-priority уведомление с full-screen intent (при разрешении открывает показ автоматически, иначе — по нажатию); переключатель поднят в верх настроек
   - [x] 61.3. Настройка в `SettingsScreen`: переключатель «Запускать при включении» (только Pro), подсказка про разрешение автозапуска в MIUI/Xiaomi — иначе будут тикеты «не работает»
   - [ ] 61.4. `assembleDebug` и `assembleRelease` собраны; проверка — на стороне пользователя. Сборки собраны; ждём проверку на устройстве
 
