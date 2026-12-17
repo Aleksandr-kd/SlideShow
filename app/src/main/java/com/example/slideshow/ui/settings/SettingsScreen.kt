@@ -104,6 +104,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.slideshow.R
 import com.example.slideshow.data.SettingsRepository
@@ -151,6 +153,11 @@ fun SettingsScreen(
     val notificationPermissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { }
+    var overlayGranted by remember { mutableStateOf(Settings.canDrawOverlays(context)) }
+    // Разрешение выдают в системных настройках: обновляем признак при возврате.
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+        overlayGranted = Settings.canDrawOverlays(context)
+    }
 
     val scrollState = rememberScrollState()
     var interfaceExpanded by rememberSaveable { mutableStateOf(false) }
@@ -315,6 +322,25 @@ fun SettingsScreen(
                             runCatching { context.startActivity(intent) }
                         }) {
                             Text(stringResource(R.string.settings_autostart_open_settings))
+                        }
+                    }
+                    if (!overlayGranted) {
+                        Text(
+                            text = stringResource(R.string.settings_autostart_overlay),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error
+                        )
+                        TextButton(onClick = {
+                            runCatching {
+                                context.startActivity(
+                                    Intent(
+                                        Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                                        Uri.parse("package:${context.packageName}")
+                                    )
+                                )
+                            }
+                        }) {
+                            Text(stringResource(R.string.settings_autostart_overlay_button))
                         }
                     }
                 }

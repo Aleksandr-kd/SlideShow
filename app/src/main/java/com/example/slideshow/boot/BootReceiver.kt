@@ -3,6 +3,8 @@ package com.example.slideshow.boot
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.provider.Settings
+import com.example.slideshow.MainActivity
 import com.example.slideshow.SlideShowApplication
 import com.example.slideshow.license.LicenseState
 import kotlinx.coroutines.CoroutineScope
@@ -42,10 +44,21 @@ class BootReceiver : BroadcastReceiver() {
                 val isPro = state is LicenseState.Pro || state is LicenseState.Grandfathered
                 if (!isPro) return@launch
 
-                // Прямой startActivity из BOOT_COMPLETED блокируется на API 29+
-                // (Background activity launch blocked). Показываем high-priority
-                // уведомление с full-screen intent — штатный путь Android.
-                AutostartNotifier.show(context)
+                // Прямой старт из BOOT_COMPLETED разрешён, если у приложения
+                // есть «Поверх других приложений»: это одно из исключений
+                // Android 10+ для background activity start. Тогда открываем
+                // показ сразу, без уведомления.
+                if (Settings.canDrawOverlays(context)) {
+                    val launch = Intent(context, MainActivity::class.java).apply {
+                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+                        putExtra(EXTRA_AUTOSTART, true)
+                    }
+                    context.startActivity(launch)
+                } else {
+                    // Без разрешения overlay система блокирует прямой запуск:
+                    // показываем full-screen intent — запуск по нажатию.
+                    AutostartNotifier.show(context)
+                }
             } catch (e: Exception) {
                 // Автозапуск не должен ронять процесс; ничего не логируем.
             } finally {

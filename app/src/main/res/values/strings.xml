@@ -94,6 +94,8 @@
     <string name="settings_autostart_notifications">Разрешите уведомления, иначе автозапуск не покажет экран запуска.</string>
     <string name="settings_autostart_fullscreen">Разрешите полноэкранные уведомления для автоматического запуска.</string>
     <string name="settings_autostart_open_settings">Открыть настройки</string>
+    <string name="settings_autostart_overlay">Для мгновенного запуска без уведомления разрешите «Поверх других приложений».</string>
+    <string name="settings_autostart_overlay_button">Разрешить</string>
     <string name="autostart_channel">Автозапуск</string>
     <string name="autostart_channel_desc">Запуск слайд-шоу после включения устройства</string>
     <string name="autostart_notification_title">Слайд-шоу готово</string>
