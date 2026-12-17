@@ -87,6 +87,9 @@ node scripts/create-promo.js --code RUSTORE2026 --max 20 --days 90 --pro-days 36
 # --days — срок жизни кода, --pro-days — срок Pro при активации
 API_URL=https://d5dd8drp73goaok22o6t.k1mxzkh0.apigw.yandexcloud.net \
   SMOKE_PROMO_CODE=... node scripts/smoke-test.js
+
+# Обёртка для промокодов: открой tools/promo.sh, поменяй DAYS/PRO_DAYS и запусти
+./tools/promo.sh
 ```
 
 Проверено на задеплоенном API (2026-12-16, `PAYMENT_PROVIDER=mock`): 23/23 проверок
