@@ -186,11 +186,18 @@ private suspend fun evaluateGate(
     licenseRepository: LicenseRepository,
     licenseApi: LicenseApi
 ): GateBlock? {
-    val current = licenseRepository.currentState()
-    if (current is LicenseState.Pro || current is LicenseState.Grandfathered) return null
+    // Grandfathered не проходят сверку часов (56.5).
+    val preClock = licenseRepository.currentState()
+    if (preClock is LicenseState.Grandfathered) return null
 
+    // Доверенное время: max(локальные часы, max_seen_wall_clock). Без этого
+    // откат даты назад возвращал бы Pro (62.8).
     val clock = ClockGuard.ensureClockIsTrusted(settingsRepository, licenseApi)
-    if (clock == ClockGuard.Result.CLOCK_ROLLBACK) return GateBlock.ClockRollback
+    if (clock.status == ClockGuard.Status.CLOCK_ROLLBACK) return GateBlock.ClockRollback
+    licenseRepository.setTrustedNow(clock.nowMs)
+
+    val current = licenseRepository.currentState()
+    if (current is LicenseState.Pro) return null
 
     // Первый запуск после установки: сеть нужна для /ping, /entitlement и
     // /trial/start. Дальше запуск полностью локальный (кроме отката часов).
@@ -208,7 +215,7 @@ private suspend fun evaluateGate(
     if (!licenseRepository.startTrialIfNeeded()) return GateBlock.TrialFailed
     licenseRepository.refresh()
     val trial = settingsRepository.getTrialInfo() ?: return null
-    val now = System.currentTimeMillis()
+    val now = clock.nowMs
     if (now < trial.until && !settingsRepository.isTrialWelcomeShown()) {
         return GateBlock.TrialWelcome(trial.until)
     }

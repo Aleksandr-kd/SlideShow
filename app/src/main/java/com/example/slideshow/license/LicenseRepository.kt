@@ -35,7 +35,9 @@ class LicenseRepository(
     private val scope: CoroutineScope,
     private val nowProvider: () -> Long = System::currentTimeMillis
 ) {
-    private val refreshTick = MutableStateFlow(0L)
+    // Доверенное время: max(локальные часы, max_seen_wall_clock). Обновляется
+    // ClockGuard при старте; откат назад больше не продлевает Pro (62.8).
+    private val trustedNow = MutableStateFlow(nowProvider())
 
     // Авто-восстановление по dev проверяем один раз за процесс: гейт вызывается
     // и на каждом ON_RESUME, а дёргать /entitlement каждый раз не нужно.
@@ -45,17 +47,28 @@ class LicenseRepository(
     val state: StateFlow<LicenseState> = combine(
         settingsRepository.proLicense,
         settingsRepository.trialInfo,
-        refreshTick
-    ) { raw, trial, _ -> computeState(raw, trial, nowProvider()) }
-        .stateIn(scope, SharingStarted.Eagerly, computeState(null, null, nowProvider()))
+        trustedNow
+    ) { raw, trial, now -> computeState(raw, trial, now) }
+        .stateIn(scope, SharingStarted.Eagerly, computeState(null, null, trustedNow.value))
 
-    /** Пересчитать состояние по текущему времени (без таймера). */
+    /** Установить доверенное время, полученное ClockGuard (сервер или maxSeen). */
+    fun setTrustedNow(nowMs: Long) {
+        trustedNow.value = nowMs
+    }
+
+    /** Пересчитать по доверенному времени; локальные часы только двигают его вперёд. */
     fun refresh() {
-        refreshTick.value = nowProvider()
+        val local = nowProvider()
+        val trusted = trustedNow.value
+        // Небольшой ход вперёд — принимаем. Большой скачок (перевод часов)
+        // не должен отравлять опору: его проверяет ClockGuard через /time.
+        if (local > trusted && local - trusted <= ClockGuard.MAX_FORWARD_JUMP_MS) {
+            trustedNow.value = local
+        }
     }
 
     /** Синхронно (в корутине) определить состояние по свежим данным DataStore. */
-    suspend fun currentState(nowMs: Long = nowProvider()): LicenseState {
+    suspend fun currentState(nowMs: Long = trustedNow.value): LicenseState {
         val raw = settingsRepository.getProLicense()
         val trial = settingsRepository.getTrialInfo()
         return computeState(raw, trial, nowMs)
