@@ -159,7 +159,8 @@
     <string name="pro_refund_title">Условия возврата</string>
     <string name="pro_refund_text">Если Pro-функции не были активированы, напишите на slide_krd@mail.ru — вернём полную стоимость тем же способом в течение 10 рабочих дней. После активации возврат не производится, кроме случаев, предусмотренных законодательством РФ.</string>
     <string name="pro_dev_code">Код устройства: %1$s</string>
-    <string name="pro_dev_code_hint">Он нужен поддержке для восстановления лицензии.</string>
+    <string name="pro_dev_code_hint">Долгое нажатие — копировать. Он нужен поддержке для восстановления лицензии.</string>
+    <string name="pro_dev_code_copied">Код устройства скопирован</string>
     <string name="pro_payment_title">Оплата обрабатывается</string>
     <string name="pro_payment_message">Если вы уже оплатили, нажмите «Проверить снова». СБП может зачисляться до нескольких минут.</string>
     <string name="pro_order_number">Заказ № %1$s</string>
