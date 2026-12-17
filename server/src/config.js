@@ -45,7 +45,8 @@ const config = {
 
 config.trialMs = config.trialDays * DAY_MS;
 // Срок Pro-лицензии: 12 месяцев, продление — вручную (автоплатежей нет).
-config.proPeriodMs = intEnv('PRO_PERIOD_DAYS', 365) * DAY_MS;
+config.proPeriodDays = intEnv('PRO_PERIOD_DAYS', 365);
+config.proPeriodMs = config.proPeriodDays * DAY_MS;
 
 /** Выбор платёжного провайдера: явный env или ЮKassa при наличии ключей, иначе mock. */
 function paymentProviderMode() {

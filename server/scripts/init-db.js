@@ -59,6 +59,7 @@ const DDL = [
     code Utf8 NOT NULL,
     max_activations Uint32 NOT NULL,
     activations_count Uint32 NOT NULL,
+    pro_days Uint32,
     created_at Int64 NOT NULL,
     expires_at Int64,
     PRIMARY KEY (code)
@@ -84,6 +85,7 @@ const DDL = [
 const MIGRATIONS = [
   'ALTER TABLE orders ADD COLUMN expires_at Int64;',
   'ALTER TABLE orders_by_dev ADD COLUMN expires_at Int64;',
+  'ALTER TABLE promos ADD COLUMN pro_days Uint32;',
 ];
 
 async function main() {

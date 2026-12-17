@@ -3,8 +3,11 @@
 /**
  * Создание промокода (для модерации RuStore/обзоров).
  * Пример:
- *   node scripts/create-promo.js --code RUSTORE2026 --max 20 --days 90
- *   node scripts/create-promo.js --max 10 --days 30   # код сгенерируется
+ *   node scripts/create-promo.js --code RUSTORE2026 --max 20 --days 90 --pro-days 365
+ *   node scripts/create-promo.js --max 10 --days 30 --pro-days 30
+ *
+ * --days     — сколько дней промокод можно активировать (срок жизни кода)
+ * --pro-days — на сколько дней выдаётся Pro при активации (1..3650)
  * Промокод и лимиты — не секреты; приватный ключ и доступы к БД остаются в env.
  */
 const crypto = require('crypto');
@@ -35,10 +38,19 @@ async function main() {
   }
   const days = Number.parseInt(arg('days', '90'), 10);
   if (!Number.isInteger(days) || days < 1 || days > 3650) throw new Error('days must be 1..3650');
+  const proDays = Number.parseInt(arg('pro-days', '365'), 10);
+  if (!Number.isInteger(proDays) || proDays < 1 || proDays > 3650) {
+    throw new Error('pro-days must be 1..3650');
+  }
   const now = Date.now();
   const expiresAt = now + days * 24 * 60 * 60 * 1000;
-  await repo.createPromo({ code, maxActivations, createdAt: now, expiresAt });
-  console.log(JSON.stringify({ code, max_activations: maxActivations, expires_at: new Date(expiresAt).toISOString() }));
+  await repo.createPromo({ code, maxActivations, createdAt: now, expiresAt, proDays });
+  console.log(JSON.stringify({
+    code,
+    max_activations: maxActivations,
+    pro_days: proDays,
+    expires_at: new Date(expiresAt).toISOString(),
+  }));
 }
 
 main()

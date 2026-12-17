@@ -1,6 +1,6 @@
 'use strict';
 
-const { config } = require('../config');
+const { config, DAY_MS } = require('../config');
 const { jsonResponse, HttpError, parseBody, requireDev, requirePromoCode } = require('../http');
 const repo = require('../repo');
 const { generateOid } = require('../ids');
@@ -15,9 +15,12 @@ async function handlePromo(event) {
   await checkLimit(event, 'promo', dev, { devMax: 10, ipMax: 30 });
   if (!hasSigningKey()) throw new HttpError(503, 'signing_unavailable');
   const now = Date.now();
-  // Промокод даёт такой же период, как покупка: продление от текущего срока.
+  // Срок Pro задаётся у промокода (`pro_days`); 0 — общий PRO_PERIOD_DAYS.
+  const promo = await repo.getPromo(code);
+  if (!promo) throw new HttpError(404, 'promo_not_found');
+  const proDays = promo.proDays > 0 ? promo.proDays : config.proPeriodDays;
   const base = Math.max(now, await repo.maxExpiresAtForDev(dev));
-  const expiresAt = base + config.proPeriodMs;
+  const expiresAt = base + proDays * DAY_MS;
   let oid = generateOid();
   for (let i = 1; i < 3; i += 1) {
     const clash = await repo.getOrder(oid);

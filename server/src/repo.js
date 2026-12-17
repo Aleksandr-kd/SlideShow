@@ -223,7 +223,7 @@ async function startOrGetTrial(dev, now) {
 
 async function getPromo(code) {
   const rows = await execute(
-    'SELECT code, max_activations, activations_count, created_at, expires_at FROM promos WHERE code = $code;',
+    'SELECT code, max_activations, activations_count, pro_days, created_at, expires_at FROM promos WHERE code = $code;',
     { code }
   );
   if (!rows.length) return null;
@@ -232,19 +232,22 @@ async function getPromo(code) {
     code: String(r.code || ''),
     maxActivations: Number(r.max_activations || 0),
     activationsCount: Number(r.activations_count || 0),
+    // 0 — срок Pro берётся из общего PRO_PERIOD_DAYS (старые промокоды).
+    proDays: Number(r.pro_days || 0),
     createdAt: Number(r.created_at || 0),
     expiresAt: r.expires_at === null || r.expires_at === undefined ? 0 : Number(r.expires_at),
   };
 }
 
-async function createPromo({ code, maxActivations, createdAt, expiresAt }) {
+async function createPromo({ code, maxActivations, createdAt, expiresAt, proDays = 0 }) {
   return execute(
-    `UPSERT INTO promos (code, max_activations, activations_count, created_at, expires_at)
-     VALUES ($code, $max_activations, $zero, $created_at, $expires_at);`,
+    `UPSERT INTO promos (code, max_activations, activations_count, pro_days, created_at, expires_at)
+     VALUES ($code, $max_activations, $zero, $pro_days, $created_at, $expires_at);`,
     {
       code,
       max_activations: typed(TypedValues.uint32(maxActivations)),
       zero: typed(TypedValues.uint32(0)),
+      pro_days: typed(TypedValues.uint32(proDays || 0)),
       created_at: createdAt,
       expires_at: expiresAt || 0,
     },
@@ -259,7 +262,7 @@ async function createPromo({ code, maxActivations, createdAt, expiresAt }) {
 async function redeemPromo({ code, dev, newOid, now, expiresAt = 0 }) {
   return withTransaction(async (exec) => {
     const promoRows = await exec(
-      'SELECT code, max_activations, activations_count, created_at, expires_at FROM promos WHERE code = $code;',
+      'SELECT code, max_activations, activations_count, pro_days, created_at, expires_at FROM promos WHERE code = $code;',
       { code }
     );
     if (!promoRows.length) return { ok: false, reason: 'promo_not_found' };

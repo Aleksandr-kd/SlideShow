@@ -83,7 +83,8 @@ export YDB_SERVICE_ACCOUNT_KEY_FILE_CREDENTIALS="$HOME/.config/slideshow/yc-sa-k
 
 node scripts/init-db.js          # создать таблицы (идемпотентно)
 node scripts/export-orders.js --out ~/orders.csv   # выгрузка для чеков НПД
-node scripts/create-promo.js --code RUSTORE2026 --max 20 --days 90
+node scripts/create-promo.js --code RUSTORE2026 --max 20 --days 90 --pro-days 365
+# --days — срок жизни кода, --pro-days — срок Pro при активации
 API_URL=https://d5dd8drp73goaok22o6t.k1mxzkh0.apigw.yandexcloud.net \
   SMOKE_PROMO_CODE=... node scripts/smoke-test.js
 ```
