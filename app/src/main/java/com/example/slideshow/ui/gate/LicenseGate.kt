@@ -16,6 +16,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -51,7 +52,7 @@ import kotlinx.coroutines.withContext
 
 private sealed interface GateBlock {
     data object NoInternet : GateBlock
-    data object ClockRollback : GateBlock
+    data object ClockMismatch : GateBlock
     data object TrialFailed : GateBlock
     data class TrialWelcome(val untilMs: Long) : GateBlock
 }
@@ -97,6 +98,10 @@ fun LicenseGate(
     var block by remember { mutableStateOf<GateBlock?>(null) }
     var retry by remember { mutableIntStateOf(0) }
     var resumeTick by remember { mutableIntStateOf(0) }
+    // «Продолжить в демо» с экрана сбитых часов: работаем в демо до перезапуска
+    // процесса. При возврате в приложение всё равно проверяем часы — если их
+    // исправили, возвращаем обычный режим (Pro/триал).
+    var demoBypass by remember { mutableStateOf(false) }
     // Первый показ — только иконка приложения. После «Повторить» на экране
     // ошибки показываем «Проверяю подключение…», чтобы было понятно, что идёт
     // повторная попытка.
@@ -105,6 +110,20 @@ fun LicenseGate(
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { resumeTick += 1 }
 
     LaunchedEffect(resumeTick, retry) {
+        if (demoBypass) {
+            // В демо следим только за часами: исправили дату — снимаем демо и
+            // запускаем полную проверку лицензии.
+            val clock = withContext(Dispatchers.IO) {
+                ClockGuard.ensureClockIsTrusted(settingsRepository, licenseApi)
+            }
+            if (clock.status == ClockGuard.Status.OK) {
+                licenseRepository.setTrustedNow(clock.nowMs)
+                licenseRepository.setForceDemo(false)
+                demoBypass = false
+                retry += 1
+            }
+            return@LaunchedEffect
+        }
         val nextBlock = withContext(Dispatchers.IO) {
             evaluateGate(settingsRepository, licenseRepository, licenseApi)
         }
@@ -139,7 +158,7 @@ fun LicenseGate(
                     retry += 1
                 }
             )
-            GateBlock.ClockRollback -> GateStatusScreen(
+            GateBlock.ClockMismatch -> GateStatusScreen(
                 title = stringResource(R.string.gate_clock_title),
                 message = stringResource(R.string.gate_clock_message),
                 progress = false,
@@ -147,6 +166,13 @@ fun LicenseGate(
                     showCheckingText = true
                     block = null
                     retry += 1
+                },
+                secondaryText = stringResource(R.string.gate_clock_demo),
+                onSecondary = {
+                    licenseRepository.setForceDemo(true)
+                    demoBypass = true
+                    allowed = true
+                    block = null
                 }
             )
             GateBlock.TrialFailed -> GateStatusScreen(
@@ -190,22 +216,24 @@ private suspend fun evaluateGate(
     val preClock = licenseRepository.currentState()
     if (preClock is LicenseState.Grandfathered) return null
 
-    // Доверенное время: max(локальные часы, max_seen_wall_clock). Без этого
-    // откат даты назад возвращал бы Pro (62.8).
+    // Первый запуск после установки: сеть нужна для /ping, /entitlement и
+    // /trial/start. Дальше запуск локальный, кроме сверки часов через /time.
+    val firstRun = !settingsRepository.isNetworkGatePassed()
+    // /ping делаем до сверки часов: иначе при отсутствии сети первый запуск
+    // ждал бы два таймаута подряд (/time и /ping). Сохранённый локально Pro
+    // сеть не требует.
+    val needNetwork = firstRun && preClock !is LicenseState.Pro
+    if (needNetwork && !NetworkGate.isReachable(licenseApi)) return GateBlock.NoInternet
+
+    // Доверенное время: серверное время + монотонные часы (62.8).
     val clock = ClockGuard.ensureClockIsTrusted(settingsRepository, licenseApi)
-    if (clock.status == ClockGuard.Status.CLOCK_ROLLBACK) return GateBlock.ClockRollback
     licenseRepository.setTrustedNow(clock.nowMs)
+    if (clock.status == ClockGuard.Status.CLOCK_MISMATCH) return GateBlock.ClockMismatch
 
     val current = licenseRepository.currentState()
     if (current is LicenseState.Pro) return null
 
-    // Первый запуск после установки: сеть нужна для /ping, /entitlement и
-    // /trial/start. Дальше запуск полностью локальный (кроме отката часов).
-    val firstRun = !settingsRepository.isNetworkGatePassed()
-    if (firstRun) {
-        if (!NetworkGate.isReachable(licenseApi)) return GateBlock.NoInternet
-        settingsRepository.setNetworkGatePassed()
-    }
+    if (needNetwork) settingsRepository.setNetworkGatePassed()
 
     // Авто-восстановление после переустановки: если на этот dev уже была
     // активация оплаченного заказа, Pro включится без ввода номера заказа.
@@ -264,7 +292,9 @@ private fun GateStatusScreen(
     message: String?,
     progress: Boolean = false,
     buttonText: String? = null,
-    onRetry: (() -> Unit)? = null
+    onRetry: (() -> Unit)? = null,
+    secondaryText: String? = null,
+    onSecondary: (() -> Unit)? = null
 ) {
     Surface(
         modifier = Modifier.fillMaxSize(),
@@ -304,6 +334,12 @@ private fun GateStatusScreen(
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Text(buttonText ?: stringResource(R.string.gate_retry))
+                }
+            }
+            if (secondaryText != null && onSecondary != null) {
+                Spacer(Modifier.height(4.dp))
+                TextButton(onClick = onSecondary) {
+                    Text(secondaryText)
                 }
             }
         }

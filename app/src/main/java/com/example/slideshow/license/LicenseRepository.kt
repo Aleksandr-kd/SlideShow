@@ -1,5 +1,6 @@
 package com.example.slideshow.license
 
+import android.os.SystemClock
 import com.example.slideshow.data.SettingsRepository
 import com.example.slideshow.model.PurchaseRecord
 import com.example.slideshow.model.TrialInfo
@@ -35,9 +36,16 @@ class LicenseRepository(
     private val scope: CoroutineScope,
     private val nowProvider: () -> Long = System::currentTimeMillis
 ) {
-    // Доверенное время: max(локальные часы, max_seen_wall_clock). Обновляется
-    // ClockGuard при старте; откат назад больше не продлевает Pro (62.8).
+    // Доверенное время: серверное время + прошедшее elapsedRealtime.
+    // Обновляется ClockGuard при старте; откат назад больше не продлевает Pro
+    // (62.8). Храним и монотонную метку, чтобы refresh() не зависел от
+    // системных часов.
     private val trustedNow = MutableStateFlow(nowProvider())
+    private var trustedElapsed = SystemClock.elapsedRealtime()
+
+    // «Продолжить в демо» с экрана «Проверьте дату»: до перезапуска процесса
+    // принудительно показываем демо, даже если на устройстве есть Pro.
+    private val forceDemo = MutableStateFlow(false)
 
     // Авто-восстановление по dev проверяем один раз за процесс: гейт вызывается
     // и на каждом ON_RESUME, а дёргать /entitlement каждый раз не нужно.
@@ -47,28 +55,43 @@ class LicenseRepository(
     val state: StateFlow<LicenseState> = combine(
         settingsRepository.proLicense,
         settingsRepository.trialInfo,
-        trustedNow
-    ) { raw, trial, now -> computeState(raw, trial, now) }
-        .stateIn(scope, SharingStarted.Eagerly, computeState(null, null, trustedNow.value))
+        trustedNow,
+        forceDemo
+    ) { raw, trial, now, demo ->
+        if (demo) LicenseState.Demo else computeState(raw, trial, now)
+    }.stateIn(
+        scope,
+        SharingStarted.Eagerly,
+        computeState(null, null, trustedNow.value)
+    )
 
-    /** Установить доверенное время, полученное ClockGuard (сервер или maxSeen). */
+    /** Установить доверенное время, полученное ClockGuard (сервер или опора). */
     fun setTrustedNow(nowMs: Long) {
         trustedNow.value = nowMs
+        trustedElapsed = SystemClock.elapsedRealtime()
     }
 
-    /** Пересчитать по доверенному времени; локальные часы только двигают его вперёд. */
+    /** Принудительное демо с экрана «Проверьте дату» (до перезапуска процесса). */
+    fun setForceDemo(enabled: Boolean) {
+        forceDemo.value = enabled
+    }
+
+    /**
+     * Пересчитать по доверенному времени. Идём по монотонным часам, а не по
+     * системным: перевод даты не должен двигать срок Pro.
+     */
     fun refresh() {
-        val local = nowProvider()
-        val trusted = trustedNow.value
-        // Небольшой ход вперёд — принимаем. Большой скачок (перевод часов)
-        // не должен отравлять опору: его проверяет ClockGuard через /time.
-        if (local > trusted && local - trusted <= ClockGuard.MAX_FORWARD_JUMP_MS) {
-            trustedNow.value = local
+        val elapsed = SystemClock.elapsedRealtime()
+        val delta = elapsed - trustedElapsed
+        if (delta > 0L) {
+            trustedNow.value = trustedNow.value + delta
+            trustedElapsed = elapsed
         }
     }
 
     /** Синхронно (в корутине) определить состояние по свежим данным DataStore. */
     suspend fun currentState(nowMs: Long = trustedNow.value): LicenseState {
+        if (forceDemo.value) return LicenseState.Demo
         val raw = settingsRepository.getProLicense()
         val trial = settingsRepository.getTrialInfo()
         return computeState(raw, trial, nowMs)

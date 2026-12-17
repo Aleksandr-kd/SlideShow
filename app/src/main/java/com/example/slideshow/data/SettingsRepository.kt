@@ -2,6 +2,7 @@ package com.example.slideshow.data
 
 import android.content.Context
 import android.net.Uri
+import android.provider.Settings as AndroidSettings
 import androidx.datastore.core.handlers.ReplaceFileCorruptionHandler
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
@@ -79,6 +80,10 @@ class SettingsRepository(private val context: Context) {
         // время устройства. Хранится в DataStore, а не в отдельном SharedPreferences,
         // чтобы сбрасывалось вместе с данными лицензии при переустановке.
         val MAX_SEEN_WALL_CLOCK = longPreferencesKey("max_seen_wall_clock")
+        // Монотонная опора (блок 62.8): elapsedRealtime и номер загрузки на
+        // момент, когда max_seen_wall_clock был взят с сервера.
+        val MAX_SEEN_ELAPSED = longPreferencesKey("max_seen_elapsed")
+        val MAX_SEEN_BOOT_COUNT = intPreferencesKey("max_seen_boot_count")
         // Первый запуск 3.2: реальный HTTPS-пинг сервера пройден один раз
         // (блок 56.3). Дальше интернет на старте не требуется.
         val NETWORK_GATE_PASSED = booleanPreferencesKey("network_gate_passed")
@@ -532,8 +537,39 @@ class SettingsRepository(private val context: Context) {
         0L
     }
 
-    suspend fun setMaxSeenWallClock(epochMs: Long) {
-        context.dataStore.edit { it[Keys.MAX_SEEN_WALL_CLOCK] = epochMs }
+    suspend fun getMaxSeenElapsed(): Long = try {
+        context.dataStore.data.first()[Keys.MAX_SEEN_ELAPSED] ?: 0L
+    } catch (e: Exception) {
+        0L
+    }
+
+    suspend fun getMaxSeenBootCount(): Int = try {
+        context.dataStore.data.first()[Keys.MAX_SEEN_BOOT_COUNT] ?: 0
+    } catch (e: Exception) {
+        0
+    }
+
+    /** Номер текущей загрузки ОС; 0 — недоступен. */
+    fun getBootCount(): Int = try {
+        AndroidSettings.Global.getInt(
+            context.contentResolver,
+            AndroidSettings.Global.BOOT_COUNT,
+            0
+        )
+    } catch (e: Exception) {
+        0
+    }
+
+    /**
+     * Сохранить опору часов: настенное время (сервер или локальное),
+     * монотонное elapsedRealtime и номер загрузки — одной записью.
+     */
+    suspend fun setMaxSeenAnchor(epochMs: Long, elapsedMs: Long, bootCount: Int) {
+        context.dataStore.edit {
+            it[Keys.MAX_SEEN_WALL_CLOCK] = epochMs
+            it[Keys.MAX_SEEN_ELAPSED] = elapsedMs
+            it[Keys.MAX_SEEN_BOOT_COUNT] = bootCount
+        }
     }
 
     suspend fun isNetworkGatePassed(): Boolean = try {

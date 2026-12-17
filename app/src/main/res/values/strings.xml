@@ -119,6 +119,7 @@
     <string name="gate_clock_title">Проверьте дату на устройстве</string>
     <string name="gate_clock_message">Дата на устройстве сбита. Установите правильные дату и время, затем нажмите «Повторить».</string>
     <string name="gate_retry">Повторить</string>
+    <string name="gate_clock_demo">Продолжить в демо</string>
 
     <!-- Trial (блок 58.1) -->
     <string name="trial_welcome_title">У вас версия Pro на 14 дней</string>
