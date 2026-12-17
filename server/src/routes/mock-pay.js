@@ -15,7 +15,7 @@ function escapeHtml(value) {
 }
 
 function page(title, body) {
-  return `<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escapeHtml(title)}</title><style>body{font-family:sans-serif;max-width:420px;margin:40px auto;padding:0 16px;color:#222}a.btn,button{display:block;padding:14px 20px;margin:16px 0;background:#6750a4;color:#fff;text-align:center;border-radius:12px;text-decoration:none;border:0;font-size:16px;width:100%}p{line-height:1.5}</style></head><body>${body}</body></html>`;
+  return `<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escapeHtml(title)}</title><style>body{font-family:sans-serif;max-width:420px;margin:40px auto;padding:0 16px;color:#222}a.btn,button{display:block;padding:14px 20px;margin:16px 0;background:#6750a4;color:#fff;text-align:center;border-radius:12px;text-decoration:none;border:0;font-size:16px;width:100%}a.btn.secondary{background:#e0e0e0;color:#222}p{line-height:1.5}</style></head><body>${body}</body></html>`;
 }
 
 /** GET /mock/pay?oid=... — тестовая страница оплаты (только PAYMENT_PROVIDER=mock). */
@@ -39,20 +39,20 @@ async function handleMockPay(event) {
   }
   const status = order.status;
   if (status === 'succeeded') {
-    return htmlResponse(200, page('Оплата подтверждена', '<h1>Оплата уже подтверждена</h1><p>Вернитесь в приложение — Pro активируется автоматически.</p>'));
+    return htmlResponse(200, page('Оплата подтверждена', '<h1>Оплата уже подтверждена</h1><p>Вернитесь в приложение — Pro активируется автоматически.</p><a class="btn" href="/pay/return">Вернуться в приложение</a>'));
   }
   if (status === 'mock_paid') {
-    return htmlResponse(200, page('Оплата подтверждена', '<h1>Тестовая оплата подтверждена</h1><p>Вернитесь в приложение — нажмите «Проверить снова», если Pro ещё не включился.</p>'));
+    return htmlResponse(200, page('Оплата подтверждена', '<h1>Тестовая оплата подтверждена</h1><p>Вернитесь в приложение — нажмите «Проверить снова», если Pro ещё не включился.</p><a class="btn" href="/pay/return">Вернуться в приложение</a>'));
   }
   if (status === 'canceled' || status === 'mock_canceled') {
-    return htmlResponse(200, page('Оплата отменена', '<h1>Оплата отменена</h1><p>Вернитесь в приложение.</p>'));
+    return htmlResponse(200, page('Оплата отменена', '<h1>Оплата отменена</h1><p>Вернитесь в приложение.</p><a class="btn" href="/pay/return">Вернуться в приложение</a>'));
   }
   const safeOid = encodeURIComponent(oid);
   return htmlResponse(
     200,
     page(
       'Тестовая оплата',
-      `<h1>Тестовая оплата</h1><p>Заказ <b>${escapeHtml(oid)}</b>, сумма <b>${(order.amount / 100).toFixed(2)} ₽</b>. Это mock-режим без списания денег.</p><a class="btn" href="/mock/pay?oid=${safeOid}&amp;confirm=1">Оплатить (mock)</a>`
+      `<h1>Тестовая оплата</h1><p>Заказ <b>${escapeHtml(oid)}</b>, сумма <b>${(order.amount / 100).toFixed(2)} ₽</b>. Это mock-режим без списания денег.</p><a class="btn" href="/mock/pay?oid=${safeOid}&amp;confirm=1">Оплатить (mock)</a><a class="btn secondary" href="/mock/pay?oid=${safeOid}&amp;cancel=1">Отмена</a><a class="btn secondary" href="/pay/return">Вернуться в приложение</a>`
     )
   );
 }
