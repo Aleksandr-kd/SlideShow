@@ -114,8 +114,11 @@
     <string name="trial_failed_message">Проверьте подключение к интернету и попробуйте снова.</string>
     <string name="trial_reminder_title">Пробный период заканчивается</string>
     <string name="demo_photo_counter">Демо-режим: %1$d из 10 фото</string>
+    <string name="demo_finished_title">Демо-показ завершён</string>
+    <string name="demo_finished_message">Показаны первые 10 фото. В Pro — все фото и показ по кругу без остановки.</string>
+    <string name="demo_finished_leave">Выйти</string>
     <string name="demo_limit_title">Демо-режим</string>
-    <string name="demo_limit_message">В демо-режиме можно выбрать не больше 10 фото. Ранее выбранные фото сохранены, а показ ограничен первыми 10.</string>
+    <string name="demo_limit_message">В демо-режиме показываются первые 10 фото — один раз, без повтора. Остальные фото сохранены и доступны в Pro.</string>
     <string name="trial_reminder_last_day">Сегодня последний день пробного периода. После него останутся до 10 фото и без музыки.</string>
     <plurals name="trial_reminder_days">
         <item quantity="one">Остался %1$d день пробного периода. После него останутся до 10 фото и без музыки.</item>
@@ -144,7 +147,7 @@
     <string name="pro_status_trial_title">Пробный период</string>
     <string name="pro_status_trial_message">Все функции Pro доступны до %1$s.</string>
     <string name="pro_status_demo_title">Демо-режим</string>
-    <string name="pro_status_demo_message">До 10 фото в показе и без фоновой музыки.</string>
+    <string name="pro_status_demo_message">До 10 фото, без повтора и музыки. В Pro — все фото и по кругу.</string>
     <string name="pro_status_grandfathered_title">Pro доступен</string>
     <string name="pro_status_grandfathered_message">Вы установили приложение до введения платного Pro — все функции доступны как раньше.</string>
     <string name="pro_price_title">Слайд-шоу на Всё Pro</string>

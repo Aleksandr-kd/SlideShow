@@ -35,10 +35,12 @@ import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.SkipPrevious
 import androidx.compose.material.icons.automirrored.filled.VolumeOff
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -501,5 +503,23 @@ fun SlideshowScreen(
                 }
             }
         }
+    }
+    // Демо-показ закончился на последнем фото: без перехода на первое.
+    if (state.demoFinished) {
+        AlertDialog(
+            onDismissRequest = viewModel::dismissDemoFinished,
+            title = { Text(stringResource(R.string.demo_finished_title)) },
+            text = { Text(stringResource(R.string.demo_finished_message)) },
+            confirmButton = {
+                TextButton(onClick = viewModel::dismissDemoFinished) {
+                    Text(stringResource(R.string.action_ok))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = handleBack) {
+                    Text(stringResource(R.string.demo_finished_leave))
+                }
+            }
+        )
     }
 }

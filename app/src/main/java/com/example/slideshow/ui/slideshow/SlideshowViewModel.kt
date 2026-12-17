@@ -47,12 +47,16 @@ data class SlideshowUiState(
     val music: MusicConfig = MusicConfig(),
     // Снимок демо-режима на сессию показа (блок 58.3/58.5): ограничивает показ
     // первыми 10 фото; во время показа не пересчитывается.
-    val demoMode: Boolean = false
+    val demoMode: Boolean = false,
+    // Демо-показ дошёл до последнего фото и остановлен (без перехода на первое).
+    val demoFinished: Boolean = false
 ) {
     val current: Uri? get() = images.getOrNull(order.getOrNull(position) ?: 0)
     val next: Uri?
         get() {
             if (total <= 0) return null
+            // В демо после последнего кадра следующего нет: без круга.
+            if (demoMode && position >= total - 1) return null
             val index = order.getOrNull((position + 1) % total) ?: return null
             return images.getOrNull(index)
         }
@@ -242,7 +246,15 @@ class SlideshowViewModel(
     }
 
     fun togglePlay() {
-        setPlaying(!_uiState.value.playing)
+        val state = _uiState.value
+        // После завершения демо кнопка play запускает показ заново с первого
+        // кадра — это ручное действие пользователя, а не автоматический круг.
+        if (state.demoMode && state.demoFinished) {
+            _uiState.update { it.copy(position = 0, demoFinished = false) }
+            setPlaying(true)
+            return
+        }
+        setPlaying(!state.playing)
     }
 
     // Единая точка смены флага воспроизведения: состояние и таймер меняются
@@ -382,18 +394,30 @@ class SlideshowViewModel(
     }
 
     fun next() {
+        val snapshot = _uiState.value
+        // В демо последний кадр — конец показа: останавливаемся, без круга.
+        if (snapshot.demoMode && snapshot.total > 0 &&
+            snapshot.position >= snapshot.total - 1
+        ) {
+            _uiState.update { it.copy(playing = false, demoFinished = true) }
+            restartTimer()
+            return
+        }
         _uiState.update { state ->
             if (state.total <= 0) return@update state
             // Ручной переход вперёд: сразу встаём на ближайший ОТРИСОВАННЫЙ кадр,
             // чтобы таймер не успел увести позицию обратно (гонка с prerender).
             val target = advanceTotal(state.total, state.position, +1)
             val jump = nextReadyPosition(state.images, state.order, target, state.total)
-            state.copy(position = jump ?: state.position)
+            state.copy(position = jump ?: state.position, demoFinished = false)
         }
         restartTimer()
     }
 
     fun previous() {
+        val snapshot = _uiState.value
+        // В демо нет перехода с первого кадра на последний.
+        if (snapshot.demoMode && snapshot.total > 0 && snapshot.position <= 0) return
         _uiState.update { state ->
             if (state.total <= 0) return@update state
             // Ручной переход назад: симметрично next — перескакиваем неготовые кадры
@@ -401,9 +425,13 @@ class SlideshowViewModel(
             // из-за чего «prev» на неготовый кадр откатывался обратно и казался мёртвым.
             val target = advanceTotal(state.total, state.position, -1)
             val jump = previousReadyPosition(state.images, state.order, target, state.total)
-            state.copy(position = jump ?: state.position)
+            state.copy(position = jump ?: state.position, demoFinished = false)
         }
         restartTimer()
+    }
+
+    fun dismissDemoFinished() {
+        _uiState.update { it.copy(demoFinished = false) }
     }
 
     private fun restartTimer() {
@@ -528,7 +556,15 @@ class SlideshowViewModel(
                 // 2) Держим кадр положенное «Время показа».
                 delay(speedMs)
 
-                // 3) Следующий кадр — строго +1 (вперёд больше не скачет).
+                // 3) В демо последний кадр завершает показ. В Pro — прежний
+                // переход +1 по кругу.
+                val latest = _uiState.value
+                if (latest.demoMode && latest.total > 0 &&
+                    latest.position >= latest.total - 1
+                ) {
+                    _uiState.update { it.copy(playing = false, demoFinished = true) }
+                    break
+                }
                 _uiState.update { state ->
                     if (state.total <= 0) return@update state
                     state.copy(position = (state.position + 1) % state.total)
