@@ -42,14 +42,24 @@ object ClockGuard {
         localNowMs: Long = System.currentTimeMillis(),
         elapsedNowMs: Long = SystemClock.elapsedRealtime()
     ): Result {
-        val maxSeen = settingsRepository.getMaxSeenWallClock()
+        val rawMaxSeen = settingsRepository.getMaxSeenWallClock()
         val maxSeenElapsed = settingsRepository.getMaxSeenElapsed()
         val storedBootCount = settingsRepository.getMaxSeenBootCount()
         val bootCount = settingsRepository.getBootCount()
+        // Якорь старой схемы (без elapsed) не привязан к загрузке: без сети
+        // его «будущее» давало ложный экран «Проверьте дату» при верных
+        // часах. Такой якорь используем только как повод сверить /time.
+        val maxSeen = if (rawMaxSeen > 0L && maxSeenElapsed > 0L) rawMaxSeen else 0L
 
         // Номер загрузки меняется при перезагрузке — надёжнее, чем сравнение
         // elapsedRealtime (оно может совпасть при коротком предыдущем аптайме).
-        val sameBoot = storedBootCount > 0 && bootCount > 0 && storedBootCount == bootCount
+        // Дополнительно проверяем elapsedRealtime: если он стал меньше
+        // сохранённого, загрузка точно сменилась (даже если BOOT_COUNT на
+        // устройстве не изменился/не читается). Иначе отрицательная дельта
+        // давала ложное «Проверьте дату» сразу после перезагрузки.
+        // Если BOOT_COUNT недоступен (0) — опираемся только на elapsedRealtime.
+        val sameBoot = maxSeen > 0L && elapsedNowMs >= maxSeenElapsed &&
+            (storedBootCount <= 0 || bootCount <= 0 || storedBootCount == bootCount)
         val monotonicNow = if (sameBoot) {
             maxSeen + (elapsedNowMs - maxSeenElapsed)
         } else {
@@ -91,7 +101,10 @@ object ClockGuard {
             return Result(Status.OK, monotonicNow)
         }
 
-        // После перезагрузки: назад — подозрительно, вперёд — принимаем.
+        // После перезагрузки: назад больше допуска — подозрительно, вперёд —
+        // принимаем. Принятое время фиксируем как опору текущей загрузки:
+        // иначе откат после истечения Pro (вперёд — истекло, назад — ожило)
+        // не ловился бы до следующей сверки с сервером.
         if (localNowMs + TOLERANCE_MS < maxSeen) {
             return Result(Status.CLOCK_MISMATCH, maxSeen)
         }
