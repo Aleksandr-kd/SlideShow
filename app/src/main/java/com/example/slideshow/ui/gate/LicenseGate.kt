@@ -90,7 +90,10 @@ fun LicenseGate(
     val scope = rememberCoroutineScope()
     // allowed=true, пока проверка не провалилась; при повторной проверке по
     // ON_RESUME контент не мигает экраном загрузки, если всё в порядке.
-    var allowed by remember { mutableStateOf(false) }
+    // На повторных запусках (сетевой гейт уже пройден) контент показываем
+    // сразу, без экрана проверки. Проверка часов/лицензии идёт параллельно и
+    // при проблеме заменит контент экраном ошибки.
+    var allowed by remember { mutableStateOf(settingsRepository.isNetworkGatePassedFast()) }
     var block by remember { mutableStateOf<GateBlock?>(null) }
     var retry by remember { mutableIntStateOf(0) }
     var resumeTick by remember { mutableIntStateOf(0) }
@@ -189,14 +192,18 @@ private suspend fun evaluateGate(
     val clock = ClockGuard.ensureClockIsTrusted(settingsRepository, licenseApi)
     if (clock == ClockGuard.Result.CLOCK_ROLLBACK) return GateBlock.ClockRollback
 
-    if (!settingsRepository.isNetworkGatePassed()) {
+    // Первый запуск после установки: сеть нужна для /ping, /entitlement и
+    // /trial/start. Дальше запуск полностью локальный (кроме отката часов).
+    val firstRun = !settingsRepository.isNetworkGatePassed()
+    if (firstRun) {
         if (!NetworkGate.isReachable(licenseApi)) return GateBlock.NoInternet
         settingsRepository.setNetworkGatePassed()
     }
 
     // Авто-восстановление после переустановки: если на этот dev уже была
     // активация оплаченного заказа, Pro включится без ввода номера заказа.
-    if (licenseRepository.restoreFromServer()) return null
+    // Заодно импортируем «Мои покупки» (сервер знает заказы по dev).
+    if (firstRun && licenseRepository.restoreFromServer()) return null
 
     if (!licenseRepository.startTrialIfNeeded()) return GateBlock.TrialFailed
     licenseRepository.refresh()

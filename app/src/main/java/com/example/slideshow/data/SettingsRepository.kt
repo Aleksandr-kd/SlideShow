@@ -43,6 +43,10 @@ private val Context.dataStore by preferencesDataStore(
 
 class SettingsRepository(private val context: Context) {
 
+    // Синхронный дубль network_gate_passed: позволяет на повторных запусках
+    // сразу показать контент без экрана проверки (DataStore читается асинхронно).
+    private val gatePrefs = context.getSharedPreferences("license_gate", Context.MODE_PRIVATE)
+
     private object Keys {
         val SPEED_MS = longPreferencesKey("speed_ms")
         val PLAY_ORDER = stringPreferencesKey("play_order")
@@ -421,6 +425,32 @@ class SettingsRepository(private val context: Context) {
         }
     }
 
+    /**
+     * Импорт заказов с сервера после переустановки (блок 59.5): «Мои покупки»
+     * должны появиться, даже когда локальный DataStore пуст. Локальные записи,
+     * которых нет в ответе, не удаляем.
+     */
+    suspend fun importPurchases(records: List<PurchaseRecord>) {
+        if (records.isEmpty()) return
+        updatePurchases { list ->
+            val byOid = list.associateBy { it.oid }.toMutableMap()
+            for (record in records) {
+                val existing = byOid[record.oid]
+                byOid[record.oid] = if (existing == null) {
+                    record
+                } else {
+                    record.copy(
+                        createdAt = existing.createdAt.takeIf { it > 0L } ?: record.createdAt,
+                        paidAt = existing.paidAt.takeIf { it > 0L } ?: record.paidAt,
+                        amountRub = existing.amountRub.takeIf { it.isNotEmpty() } ?: record.amountRub,
+                        status = if (existing.status == "promo") existing.status else record.status
+                    )
+                }
+            }
+            byOid.values.toList()
+        }
+    }
+
     private fun androidx.datastore.preferences.core.Preferences.readPurchases(): List<PurchaseRecord> {
         val raw = this[Keys.PURCHASES] ?: return emptyList()
         return runCatching {
@@ -497,6 +527,11 @@ class SettingsRepository(private val context: Context) {
     }
 
     suspend fun setNetworkGatePassed() {
+        gatePrefs.edit().putBoolean("network_gate_passed", true).apply()
         context.dataStore.edit { it[Keys.NETWORK_GATE_PASSED] = true }
     }
+
+    /** Синхронная проверка для первого кадра: сетевой гейт уже пройден. */
+    fun isNetworkGatePassedFast(): Boolean =
+        gatePrefs.getBoolean("network_gate_passed", false)
 }
