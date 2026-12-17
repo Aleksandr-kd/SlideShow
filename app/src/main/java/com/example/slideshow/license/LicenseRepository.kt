@@ -1,6 +1,7 @@
 package com.example.slideshow.license
 
 import com.example.slideshow.data.SettingsRepository
+import com.example.slideshow.model.PurchaseRecord
 import com.example.slideshow.model.TrialInfo
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -80,6 +81,20 @@ class LicenseRepository(
         entitlementChecked = true
         val result = licenseApi.entitlement(expectedDev)
         if (result !is ApiResult.Ok) return false
+        // «Мои покупки» после переустановки: сервер знает заказы этого dev.
+        if (result.value.orders.isNotEmpty()) {
+            settingsRepository.importPurchases(
+                result.value.orders.map { order ->
+                    PurchaseRecord(
+                        oid = order.oid,
+                        createdAt = order.createdAt,
+                        paidAt = order.paidAt,
+                        status = "succeeded",
+                        amountRub = order.amountRub
+                    )
+                }
+            )
+        }
         val license = result.value.license ?: return false
         return saveLicense(license) != null
     }

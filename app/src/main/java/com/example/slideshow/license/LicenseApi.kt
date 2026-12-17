@@ -1,6 +1,7 @@
 package com.example.slideshow.license
 
 import com.example.slideshow.BuildConfig
+import org.json.JSONArray
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
 import java.io.InputStream
@@ -24,11 +25,21 @@ data class OrderCreated(
     val currency: String
 )
 
-/** Ответ `GET /entitlement`: есть ли на этот `dev` активация оплаченного заказа. */
+/** Заказ, активированный на это устройство (для «Моих покупок» после переустановки). */
+data class ServerOrder(
+    val oid: String,
+    val status: String,
+    val createdAt: Long,
+    val paidAt: Long,
+    val amountRub: String
+)
+
+/** Ответ `GET /entitlement`: действующий Pro и история заказов этого `dev`. */
 data class EntitlementResult(
     val pro: Boolean,
     val oid: String?,
-    val license: String?
+    val license: String?,
+    val orders: List<ServerOrder>
 )
 
 /** Ответ `POST /license/reissue` и `POST /promo`: подписанная лицензия. */
@@ -198,21 +209,39 @@ class LicenseApi(
      */
     fun entitlement(dev: String): ApiResult<EntitlementResult> {
         return requestApi("/entitlement?dev=" + encodeQuery(dev)) { json ->
-            if (json.optBoolean("pro", false)) {
-                val license = json.optString("license", "")
-                if (license.isEmpty()) {
-                    null
-                } else {
-                    EntitlementResult(
-                        pro = true,
-                        oid = json.optString("oid", "").takeIf { it.isNotEmpty() },
-                        license = license
-                    )
-                }
+            val pro = json.optBoolean("pro", false)
+            val license = json.optString("license", "").takeIf { it.isNotEmpty() }
+            if (pro && license == null) {
+                null
             } else {
-                EntitlementResult(pro = false, oid = null, license = null)
+                EntitlementResult(
+                    pro = pro,
+                    oid = json.optString("oid", "").takeIf { it.isNotEmpty() },
+                    license = license,
+                    orders = parseServerOrders(json)
+                )
             }
         }
+    }
+
+    private fun parseServerOrders(json: JSONObject): List<ServerOrder> {
+        val array = json.optJSONArray("orders") ?: JSONArray()
+        val result = ArrayList<ServerOrder>(array.length())
+        for (i in 0 until array.length()) {
+            val item = array.optJSONObject(i) ?: continue
+            val oid = item.optString("oid", "")
+            if (oid.isEmpty()) continue
+            result.add(
+                ServerOrder(
+                    oid = oid,
+                    status = item.optString("status", ""),
+                    createdAt = item.optLong("created_at", 0L),
+                    paidAt = item.optLong("paid_at", 0L),
+                    amountRub = item.optString("amount_rub", "499.00")
+                )
+            )
+        }
+        return result
     }
 
     private fun encodeQuery(value: String): String = runCatching {

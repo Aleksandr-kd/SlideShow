@@ -19,31 +19,46 @@ async function handleEntitlement(event) {
   if (!hasSigningKey()) throw new HttpError(503, 'signing_unavailable');
 
   const recent = await repo.findRecentOrdersByDev(dev, 20);
+  const now = Date.now();
+  const orders = [];
+  let activeOrder = null;
   for (const item of recent) {
     if (item.status !== 'succeeded') continue;
     const order = await repo.getOrder(item.oid);
     if (!order || order.revoked) continue;
     const activation = await repo.getActivation(order.oid, dev);
     if (!activation) continue;
-    const now = Date.now();
-    // Истёкший Pro не восстанавливаем: пусть пользователь продлит его вручную.
-    if (order.expiresAt > 0 && now >= order.expiresAt) continue;
-    const license = signLicense({
-      dev,
+    // «Мои покупки» после переустановки: возвращаем все заказы, активированные
+    // на этот dev, даже истёкшие — чтобы был номер заказа для чека/поддержки.
+    orders.push({
       oid: order.oid,
-      iat: now,
-      expiresAt: order.expiresAt,
-    });
-    return jsonResponse(200, {
-      ok: true,
-      pro: true,
-      oid: order.oid,
-      license,
-      iat: now,
+      status: 'succeeded',
+      created_at: order.createdAt,
+      paid_at: order.issuedAt || order.createdAt,
+      amount_rub: (order.amount / 100).toFixed(2),
       expires_at: order.expiresAt || 0,
     });
+    // Истёкший Pro не восстанавливаем: пусть пользователь продлит его вручную.
+    if (!activeOrder && (order.expiresAt === 0 || now < order.expiresAt)) {
+      activeOrder = order;
+    }
   }
-  return jsonResponse(200, { ok: true, pro: false });
+
+  const response = { ok: true, pro: false, orders };
+  if (activeOrder) {
+    const license = signLicense({
+      dev,
+      oid: activeOrder.oid,
+      iat: now,
+      expiresAt: activeOrder.expiresAt,
+    });
+    response.pro = true;
+    response.oid = activeOrder.oid;
+    response.license = license;
+    response.iat = now;
+    response.expires_at = activeOrder.expiresAt || 0;
+  }
+  return jsonResponse(200, response);
 }
 
 module.exports = { handleEntitlement };
