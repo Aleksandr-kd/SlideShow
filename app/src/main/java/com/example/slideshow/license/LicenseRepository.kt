@@ -46,6 +46,10 @@ class LicenseRepository(
     // «Продолжить в демо» с экрана «Проверьте дату»: до перезапуска процесса
     // принудительно показываем демо, даже если на устройстве есть Pro.
     private val forceDemo = MutableStateFlow(false)
+    // Демо включено именно из-за сбитых часов/недоступной сети: UI показывает
+    // подсказку «Проверьте дату и время или включите интернет».
+    private val demoByClock = MutableStateFlow(false)
+    val forcedDemoByClock: StateFlow<Boolean> = demoByClock
 
     // Авто-восстановление по dev проверяем один раз за процесс: гейт вызывается
     // и на каждом ON_RESUME, а дёргать /entitlement каждый раз не нужно.
@@ -72,8 +76,9 @@ class LicenseRepository(
     }
 
     /** Принудительное демо с экрана «Проверьте дату» (до перезапуска процесса). */
-    fun setForceDemo(enabled: Boolean) {
+    fun setForceDemo(enabled: Boolean, byClock: Boolean = false) {
         forceDemo.value = enabled
+        demoByClock.value = enabled && byClock
     }
 
     /**

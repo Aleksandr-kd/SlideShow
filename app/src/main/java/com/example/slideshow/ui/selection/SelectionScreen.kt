@@ -311,6 +311,13 @@ fun SelectionScreen(
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
+                                    if (uiState.demoByClock) {
+                                        Text(
+                                            text = stringResource(R.string.demo_clock_reason),
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.error
+                                        )
+                                    }
                                 }
                                 if (uiState.images.isNotEmpty()) {
                                     ManagePanel(

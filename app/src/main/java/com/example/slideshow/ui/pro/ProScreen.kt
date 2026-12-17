@@ -124,7 +124,7 @@ fun ProScreen(
                 .padding(horizontal = 16.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            ProStatusCard(uiState.licenseState)
+            ProStatusCard(uiState.licenseState, uiState.demoByClock)
 
             val proActive = uiState.licenseState is LicenseState.Pro
             val isGrandfathered = uiState.licenseState is LicenseState.Grandfathered
@@ -259,7 +259,7 @@ fun ProScreen(
 }
 
 @Composable
-private fun ProStatusCard(state: LicenseState) {
+private fun ProStatusCard(state: LicenseState, demoByClock: Boolean = false) {
     Surface(
         shape = RoundedCornerShape(20.dp),
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -314,7 +314,11 @@ private fun ProStatusCard(state: LicenseState) {
                         R.string.pro_status_trial_message,
                         formatDate(state.untilEpochMs)
                     )
-                    is LicenseState.Demo -> stringResource(R.string.pro_status_demo_message)
+                    is LicenseState.Demo -> if (demoByClock) {
+                        stringResource(R.string.demo_clock_reason)
+                    } else {
+                        stringResource(R.string.pro_status_demo_message)
+                    }
                 }
                 Text(
                     text = stringResource(title),

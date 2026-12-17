@@ -134,6 +134,7 @@
     <string name="demo_finished_leave">Выйти</string>
     <string name="demo_limit_title">Демо-режим</string>
     <string name="demo_limit_message">В демо-режиме показываются первые 10 фото — один раз, без повтора. Остальные фото сохранены и доступны в Pro.</string>
+    <string name="demo_clock_reason">Проверьте дату и время или включите интернет</string>
     <string name="trial_reminder_last_day">Сегодня последний день пробного периода. После него останутся до 10 фото и без музыки.</string>
     <plurals name="trial_reminder_days">
         <item quantity="one">Остался %1$d день пробного периода. После него останутся до 10 фото и без музыки.</item>

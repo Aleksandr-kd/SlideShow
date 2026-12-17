@@ -170,7 +170,7 @@ fun LicenseGate(
                 },
                 secondaryText = stringResource(R.string.gate_clock_demo),
                 onSecondary = {
-                    licenseRepository.setForceDemo(true)
+                    licenseRepository.setForceDemo(true, byClock = true)
                     demoBypass = true
                     allowed = true
                     block = null

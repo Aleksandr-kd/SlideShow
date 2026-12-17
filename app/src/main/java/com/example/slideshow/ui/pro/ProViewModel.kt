@@ -55,6 +55,8 @@ enum class ProError {
 
 data class ProUiState(
     val licenseState: LicenseState = LicenseState.Demo,
+    // Демо включено с экрана «Проверьте дату»: показываем причину.
+    val demoByClock: Boolean = false,
     val devCode: String = "",
     // Идёт создание заказа (POST /order).
     val buying: Boolean = false,
@@ -99,6 +101,9 @@ class ProViewModel(
         licenseRepository.refresh()
         licenseRepository.state
             .onEach { state -> _uiState.update { it.copy(licenseState = state) } }
+            .launchIn(viewModelScope)
+        licenseRepository.forcedDemoByClock
+            .onEach { byClock -> _uiState.update { it.copy(demoByClock = byClock) } }
             .launchIn(viewModelScope)
         settingsRepository.purchases
             .onEach { list -> _uiState.update { it.copy(purchases = list) } }

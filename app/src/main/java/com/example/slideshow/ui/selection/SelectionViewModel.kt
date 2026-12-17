@@ -61,6 +61,8 @@ data class SelectionUiState(
     val trialReminder: TrialReminder? = null,
     // Текущее состояние лицензии (блок 58.3): в демо действует лимит фото.
     val licenseState: LicenseState = LicenseState.Demo,
+    // Демо включено с экрана «Проверьте дату»: показываем причину.
+    val demoByClock: Boolean = false,
     // Пользователь пытался добавить фото сверх демо-лимита (показать диалог).
     val demoLimitReached: Boolean = false
 ) {
@@ -148,6 +150,9 @@ class SelectionViewModel(
         viewModelScope.launch { refreshTrialReminder() }
         licenseRepository.state
             .onEach { state -> _uiState.update { it.copy(licenseState = state) } }
+            .launchIn(viewModelScope)
+        licenseRepository.forcedDemoByClock
+            .onEach { byClock -> _uiState.update { it.copy(demoByClock = byClock) } }
             .launchIn(viewModelScope)
 
         viewModelScope.launch {
