@@ -55,6 +55,9 @@ class SettingsRepository(private val context: Context) {
         val TRANSITION_SPEED = stringPreferencesKey("transition_speed")
         val START_BUTTON_POSITION = stringPreferencesKey("start_button_position")
 
+        // Pro-фича «автозапуск при включении устройства».
+        val AUTOSTART_ENABLED = booleanPreferencesKey("autostart_enabled")
+
         // Фоновая музыка: один общий формат для одного трека и для папки.
         val MUSIC_ENABLED = booleanPreferencesKey("music_enabled")
         val MUSIC_KIND = stringPreferencesKey("music_kind")
@@ -105,7 +108,8 @@ class SettingsRepository(private val context: Context) {
                 theme = parseTheme(prefs[Keys.THEME]),
                 transition = parseTransition(prefs[Keys.TRANSITION]),
                 transitionSpeed = parseTransitionSpeed(prefs[Keys.TRANSITION_SPEED]),
-                startButtonPosition = parseStartButtonPosition(prefs[Keys.START_BUTTON_POSITION])
+                startButtonPosition = parseStartButtonPosition(prefs[Keys.START_BUTTON_POSITION]),
+                autostartEnabled = prefs[Keys.AUTOSTART_ENABLED] ?: false
             )
         }
 
@@ -234,6 +238,18 @@ class SettingsRepository(private val context: Context) {
 
     suspend fun setStartButtonPosition(position: StartButtonPosition) {
         context.dataStore.edit { it[Keys.START_BUTTON_POSITION] = position.name }
+    }
+
+    // ---- Автозапуск (Pro, блок 61) ----
+
+    suspend fun getAutostartEnabled(): Boolean = try {
+        context.dataStore.data.first()[Keys.AUTOSTART_ENABLED] ?: false
+    } catch (e: Exception) {
+        false
+    }
+
+    suspend fun setAutostartEnabled(enabled: Boolean) {
+        context.dataStore.edit { it[Keys.AUTOSTART_ENABLED] = enabled }
     }
 
     private fun parsePlayOrder(value: String?): PlayOrder =

@@ -18,7 +18,7 @@ class AppViewModelFactory(private val app: SlideShowApplication) : ViewModelProv
             SelectionViewModel::class.java ->
                 SelectionViewModel(app.imageRepository, app.settingsRepository, app.musicRepository, app.licenseRepository) as T
             SettingsViewModel::class.java ->
-                SettingsViewModel(app.settingsRepository, app.appScope) as T
+                SettingsViewModel(app.settingsRepository, app.appScope, app.licenseRepository) as T
             SlideshowViewModel::class.java ->
                 SlideshowViewModel(app.imageRepository, app.settingsRepository, app.musicController, app.licenseRepository) as T
             ProViewModel::class.java ->

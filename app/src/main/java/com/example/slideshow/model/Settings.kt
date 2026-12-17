@@ -42,7 +42,9 @@ data class Settings(
     val theme: ThemeMode = ThemeMode.SYSTEM,
     val transition: TransitionMode = TransitionMode.CROSSFADE,
     val transitionSpeed: TransitionSpeed = TransitionSpeed.SLOW,
-    val startButtonPosition: StartButtonPosition = StartButtonPosition.CENTER
+    val startButtonPosition: StartButtonPosition = StartButtonPosition.CENTER,
+    // Pro-фича: открывать слайд-шоу после загрузки устройства.
+    val autostartEnabled: Boolean = false
 )
 
 // Снимок последней сессии слайд-шоу: набор URI, на котором остановились,

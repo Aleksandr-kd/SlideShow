@@ -4,6 +4,8 @@ import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.slideshow.data.SettingsRepository
+import com.example.slideshow.license.LicenseRepository
+import com.example.slideshow.license.LicenseState
 import com.example.slideshow.model.PlayOrder
 import com.example.slideshow.model.Settings
 import com.example.slideshow.model.StartButtonPosition
@@ -21,11 +23,15 @@ class SettingsViewModel(
     private val settingsRepository: SettingsRepository,
     // Запись переживает закрытие экрана: viewModelScope отменяется на
     // popBackStack, и DataStore.edit мог не успеть сохранить значение.
-    private val writeScope: CoroutineScope? = null
+    private val writeScope: CoroutineScope? = null,
+    licenseRepository: LicenseRepository
 ) : ViewModel() {
 
     val settings: StateFlow<Settings> = settingsRepository.settings
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), Settings())
+
+    // Для переключателя автозапуска: фича доступна только Pro/Grandfathered.
+    val licenseState: StateFlow<LicenseState> = licenseRepository.state
 
     // FE-M7: DataStore.edit может бросить IOException (диск заполнен, файл
     // повреждён). Без перехвата это uncaught exception в viewModelScope и
@@ -57,6 +63,9 @@ class SettingsViewModel(
 
     fun setStartButtonPosition(position: StartButtonPosition) =
         write { settingsRepository.setStartButtonPosition(position) }
+
+    fun setAutostartEnabled(enabled: Boolean) =
+        write { settingsRepository.setAutostartEnabled(enabled) }
 
     private companion object {
         const val TAG = "SettingsViewModel"

@@ -41,6 +41,7 @@ import androidx.compose.material.icons.filled.Flip
 import androidx.compose.material.icons.filled.FormatAlignCenter
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.NightsStay
+import androidx.compose.material.icons.filled.PowerSettingsNew
 import androidx.compose.material.icons.filled.SettingsBrightness
 import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material.icons.filled.SlowMotionVideo
@@ -56,6 +57,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
@@ -92,6 +94,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.slideshow.R
 import com.example.slideshow.data.SettingsRepository
+import com.example.slideshow.license.LicenseState
 import com.example.slideshow.model.PlayOrder
 import com.example.slideshow.model.SpeedPolicy
 import com.example.slideshow.model.StartButtonPosition
@@ -122,6 +125,9 @@ fun SettingsScreen(
     onBack: () -> Unit
 ) {
     val settings by viewModel.settings.collectAsStateWithLifecycle()
+    val licenseState by viewModel.licenseState.collectAsStateWithLifecycle()
+    val autostartAvailable = licenseState is LicenseState.Pro ||
+        licenseState is LicenseState.Grandfathered
 
     val scrollState = rememberScrollState()
     var interfaceExpanded by rememberSaveable { mutableStateOf(false) }
@@ -359,6 +365,47 @@ fun SettingsScreen(
             }
 
             // Переходы.
+            // Pro-фича: автозапуск при включении устройства (блок 61).
+            SettingsSection(stringResource(R.string.settings_autostart)) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    SettingIcon(Icons.Filled.PowerSettingsNew, active = autostartAvailable)
+                    Spacer(Modifier.width(12.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            stringResource(R.string.settings_autostart_title),
+                            style = MaterialTheme.typography.bodyLarge
+                        )
+                        Text(
+                            stringResource(R.string.settings_autostart_hint),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Switch(
+                        checked = settings.autostartEnabled,
+                        onCheckedChange = { viewModel.setAutostartEnabled(it) },
+                        enabled = autostartAvailable
+                    )
+                }
+                Text(
+                    text = stringResource(
+                        if (autostartAvailable) R.string.settings_autostart_miui
+                        else R.string.settings_autostart_pro
+                    ),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = if (autostartAvailable) {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    } else {
+                        MaterialTheme.colorScheme.primary
+                    }
+                )
+            }
+
             SettingsSection(stringResource(R.string.settings_transitions)) {
                 TransitionMode.entries.forEachIndexed { index, mode ->
                     if (index > 0) {
