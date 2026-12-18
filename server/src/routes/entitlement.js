@@ -22,12 +22,19 @@ async function handleEntitlement(event) {
   const now = Date.now();
   const orders = [];
   let activeOrder = null;
+  let revokedActivation = false;
   for (const item of recent) {
     if (item.status !== 'succeeded') continue;
     const order = await repo.getOrder(item.oid);
-    if (!order || order.revoked) continue;
+    if (!order) continue;
     const activation = await repo.getActivation(order.oid, dev);
     if (!activation) continue;
+    // Отозванный заказ (возврат средств): в «Мои покупки» не показываем,
+    // но запоминаем — приложению нужно снять локальный Pro на этом dev.
+    if (order.revoked) {
+      revokedActivation = true;
+      continue;
+    }
     // «Мои покупки» после переустановки: возвращаем все заказы, активированные
     // на этот dev, даже истёкшие — чтобы был номер заказа для чека/поддержки.
     orders.push({
@@ -44,7 +51,7 @@ async function handleEntitlement(event) {
     }
   }
 
-  const response = { ok: true, pro: false, orders };
+  const response = { ok: true, pro: false, revoked: false, orders };
   if (activeOrder) {
     const license = signLicense({
       dev,
@@ -57,6 +64,10 @@ async function handleEntitlement(event) {
     response.license = license;
     response.iat = now;
     response.expires_at = activeOrder.expiresAt || 0;
+  } else if (revokedActivation) {
+    // Действующего Pro нет, но есть отозванный заказ с активацией на этот dev:
+    // приложение должно удалить локальную лицензию (полноценный отзыв).
+    response.revoked = true;
   }
   return jsonResponse(200, response);
 }

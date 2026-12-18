@@ -108,6 +108,18 @@ async function updateOrder(order) {
   });
 }
 
+/**
+ * Пометить заказ отозванным (возврат средств) или снять отзыв.
+ * Возвращает обновлённый заказ или null, если заказ не найден.
+ */
+async function setRevoked(oid, revoked) {
+  const order = await getOrder(oid);
+  if (!order) return null;
+  order.revoked = !!revoked;
+  await updateOrder(order);
+  return order;
+}
+
 /** Последние заказы устройства (для идемпотентности /order и списка покупок). */
 async function findRecentOrdersByDev(dev, limit = 10) {
   const rows = await execute(
@@ -366,6 +378,7 @@ module.exports = {
   getOrder,
   insertOrder,
   updateOrder,
+  setRevoked,
   findRecentOrdersByDev,
   findLatestOrderByEmail,
   getActivations,

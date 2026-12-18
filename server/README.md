@@ -85,6 +85,8 @@ node scripts/init-db.js          # создать таблицы (идемпот
 node scripts/export-orders.js --out ~/orders.csv   # выгрузка для чеков НПД
 node scripts/create-promo.js --code RUSTORE2026 --max 20 --days 90 --pro-days 365
 # --days — срок жизни кода, --pro-days — срок Pro при активации
+node scripts/revoke-order.js --oid ABCDEFGHJK      # отзыв заказа (возврат средств)
+node scripts/revoke-order.js --oid ABCDEFGHJK --unrevoke  # снять отзыв
 API_URL=https://d5dd8drp73goaok22o6t.k1mxzkh0.apigw.yandexcloud.net \
   SMOKE_PROMO_CODE=... node scripts/smoke-test.js
 
@@ -123,3 +125,18 @@ smoke-теста (trial, order/reuse, status pending→succeeded, подпись
   `promo.activated`; ошибки (`order.payment_create`, `status.payment_get`,
   `status.payment_mismatch`, `status.activation_failed`) — тоже с `oidHash`.
 - `OPTIONS`/неизвестные пути — `404/405`; тело запроса ограничено 16 КБ.
+
+## Возврат средств и отзыв лицензии (57.8)
+
+- Возврат делается вручную: платёж находится в ЛК ЮKassa по `oid` (metadata), затем
+  заказ помечается отозванным:
+  ```bash
+  node scripts/revoke-order.js --oid <OID>            # отозвать
+  node scripts/revoke-order.js --oid <OID> --unrevoke # снять отзыв
+  ```
+- `GET /entitlement?dev=` возвращает `revoked: true`, если на это устройство есть
+  активация отозванного заказа и нет другого действующего Pro. Приложение раз в
+  сутки проверяет `/entitlement` и при `revoked: true` удаляет локальную лицензию —
+  Pro отключается без переустановки. При недоступности сети лицензия не удаляется.
+- Отозванный заказ не восстанавливается через `/entitlement` и не выдаётся в
+  «Мои покупки»; `/license/reissue` по нему возвращает `order_revoked`.
