@@ -120,6 +120,16 @@ async function setRevoked(oid, revoked) {
   return order;
 }
 
+/**
+ * Индексирует заказ по устройству, на котором он активирован (reissue).
+ * Нужно, чтобы `/entitlement` и «Мои покупки» видели заказ на новом устройстве,
+ * а не только на том, с которого он был создан.
+ */
+async function indexOrderForDev(order, dev) {
+  const params = { ...orderParams(order), dev };
+  await execute(UPSERT_ORDER_BY_DEV, params, { transaction: true });
+}
+
 /** Последние заказы устройства (для идемпотентности /order и списка покупок). */
 async function findRecentOrdersByDev(dev, limit = 10) {
   const rows = await execute(
@@ -409,6 +419,7 @@ module.exports = {
   insertOrder,
   updateOrder,
   setRevoked,
+  indexOrderForDev,
   findRecentOrdersByDev,
   findLatestOrderByEmail,
   getActivations,

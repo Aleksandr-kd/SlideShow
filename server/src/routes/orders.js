@@ -282,6 +282,9 @@ async function handleLicenseReissue(event) {
     if (result.reason === 'cooldown') throw new HttpError(429, 'reissue_cooldown');
     throw new HttpError(409, 'activation_failed');
   }
+  // Индексируем заказ по новому устройству: /entitlement и «Мои покупки» должны
+  // видеть его на этом dev (авто-восстановление после переустановки, поддержка).
+  await repo.indexOrderForDev(order, dev);
   const license = signLicense({
     dev,
     oid: order.oid,
