@@ -12,6 +12,7 @@ const {
   baseUrl,
 } = require('../http');
 const repo = require('../repo');
+const { hashId, logEvent } = require('../log');
 const { generateOid } = require('../ids');
 const { signLicense, hasSigningKey } = require('../license');
 const { getPaymentProvider, PaymentProviderError } = require('../payments');
@@ -55,12 +56,11 @@ async function ensurePayment(order, event) {
     return updated;
   } catch (err) {
     if (err instanceof PaymentProviderError) {
-      console.error(JSON.stringify({
-        level: 'error',
-        kind: 'order.payment_create',
+      logEvent('error', 'order.payment_create', {
         provider: provider.mode,
         http: err.statusCode || 0,
-      }));
+        oidHash: hashId(order.oid),
+      });
       throw new HttpError(502, 'payment_create_failed');
     }
     throw err;
@@ -118,6 +118,11 @@ async function handleOrderCreate(event) {
     email,
   };
   await repo.insertOrder(order);
+  logEvent('info', 'order.created', {
+    oidHash: hashId(order.oid),
+    plan: order.plan,
+    provider: getPaymentProvider().mode,
+  });
   const paidOrder = await ensurePayment(order, event);
   return jsonResponse(200, orderResponse(paidOrder));
 }
@@ -160,12 +165,11 @@ async function handleOrderStatus(event) {
     payment = await provider.getPayment({ order });
   } catch (err) {
     if (err instanceof PaymentProviderError) {
-      console.error(JSON.stringify({
-        level: 'error',
-        kind: 'status.payment_get',
+      logEvent('error', 'status.payment_get', {
         provider: provider.mode,
         http: err.statusCode || 0,
-      }));
+        oidHash: hashId(order.oid),
+      });
       throw new HttpError(503, 'payment_unavailable');
     }
     throw err;
@@ -178,6 +182,7 @@ async function handleOrderStatus(event) {
     if (order.status !== 'canceled') {
       order.status = 'canceled';
       await repo.updateOrder(order);
+      logEvent('info', 'order.canceled', { oidHash: hashId(order.oid) });
     }
     return jsonResponse(200, { ok: true, oid: order.oid, status: 'canceled' });
   }
@@ -193,7 +198,7 @@ async function handleOrderStatus(event) {
     (payment.oid && String(payment.oid) !== order.oid) ||
     (payment.dev && String(payment.dev) !== order.dev)
   ) {
-    console.error(JSON.stringify({ level: 'error', kind: 'status.payment_mismatch' }));
+    logEvent('error', 'status.payment_mismatch', { oidHash: hashId(order.oid) });
     throw new HttpError(409, 'payment_mismatch');
   }
   if (!hasSigningKey()) throw new HttpError(503, 'signing_unavailable');
@@ -204,7 +209,7 @@ async function handleOrderStatus(event) {
     cooldownMs: config.reissueCooldownMs,
   });
   if (!activation.ok) {
-    console.error(JSON.stringify({ level: 'error', kind: 'status.activation_failed' }));
+    logEvent('error', 'status.activation_failed', { oidHash: hashId(order.oid) });
     throw new HttpError(409, 'activation_failed');
   }
   // Продление от даты окончания: второй платёж добавляет период к текущему
@@ -216,6 +221,11 @@ async function handleOrderStatus(event) {
   order.expiresAt = expiresAt;
   if (payment.paymentId) order.paymentId = String(payment.paymentId);
   await repo.updateOrder(order);
+  logEvent('info', 'order.paid', {
+    oidHash: hashId(order.oid),
+    plan: order.plan,
+    expiresAt: order.expiresAt,
+  });
   const license = signLicense({
     dev: order.dev,
     oid: order.oid,
@@ -277,6 +287,10 @@ async function handleLicenseReissue(event) {
     oid: order.oid,
     iat: now,
     expiresAt: order.expiresAt,
+  });
+  logEvent('info', 'license.reissued', {
+    oidHash: hashId(order.oid),
+    restored: !result.existing,
   });
   return jsonResponse(200, {
     ok: true,

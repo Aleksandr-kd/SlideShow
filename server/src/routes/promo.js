@@ -3,6 +3,7 @@
 const { config, DAY_MS } = require('../config');
 const { jsonResponse, HttpError, parseBody, requireDev, requirePromoCode } = require('../http');
 const repo = require('../repo');
+const { hashId, logEvent } = require('../log');
 const { generateOid } = require('../ids');
 const { signLicense, hasSigningKey } = require('../license');
 const { checkLimit } = require('../ratelimit');
@@ -41,6 +42,11 @@ async function handlePromo(event) {
     oid: order.oid,
     iat: now,
     expiresAt: order.expiresAt,
+  });
+  logEvent('info', 'promo.activated', {
+    oidHash: hashId(order.oid),
+    proDays,
+    restored: !!result.existing,
   });
   return jsonResponse(200, {
     ok: true,

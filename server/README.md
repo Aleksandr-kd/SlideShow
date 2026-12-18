@@ -116,6 +116,10 @@ smoke-теста (trial, order/reuse, status pending→succeeded, подпись
     `gateway="slideshow-api-gw"`, `code=~"5.*"`), порог `> 0`;
   - уведомления — Telegram (`@aleks_krd_it`) и email; статусы срабатывания
     `Alarm`/`Warning`, политика отсутствия данных — `Ok` (без шума на `No data`).
-- В логах только `kind`/`code`/`provider`/`http` — без тел запросов, `dev`, `oid`,
-  email и секретов.
+- В логах только `kind`/`code`/`provider`/`http` и `oidHash` — первые 12 hex
+  SHA-256 от номера заказа. По `oidHash` можно сопоставить запись с заказом, но
+  восстановить сам `oid` нельзя. Без тел запросов, `dev`, `oid`, email и секретов.
+  События: `order.created`, `order.paid`, `order.canceled`, `license.reissued`,
+  `promo.activated`; ошибки (`order.payment_create`, `status.payment_get`,
+  `status.payment_mismatch`, `status.activation_failed`) — тоже с `oidHash`.
 - `OPTIONS`/неизвестные пути — `404/405`; тело запроса ограничено 16 КБ.
