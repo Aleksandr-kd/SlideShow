@@ -139,6 +139,15 @@ android {
             isIncludeAndroidResources = true
         }
     }
+    packaging {
+        jniLibs {
+            // 62.6: наши пересобранные .so (16 KB) имеют приоритет над версиями из AAR.
+            pickFirsts += setOf(
+                "lib/**/libheif_jni.so",
+                "lib/**/libc++_shared.so"
+            )
+        }
+    }
 }
 
 dependencies {
