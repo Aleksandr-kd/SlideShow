@@ -75,6 +75,9 @@ class SettingsRepository(private val context: Context) {
         // Подписанный токен лицензии Pro (см. пакет license). Источник истины —
         // подпись: при каждом старте перепроверяется LicenseRepository.
         val PRO_LICENSE = stringPreferencesKey("pro_license")
+        // Время последней успешной проверки /entitlement (полноценный отзыв,
+        // 57.8): раз в сутки проверяем, не отозван ли заказ (возврат средств).
+        val ENTITLEMENT_CHECKED_AT = longPreferencesKey("entitlement_checked_at")
 
         // Защита от отката часов (блок 56.4): максимальное виденное «настенное»
         // время устройства. Хранится в DataStore, а не в отдельном SharedPreferences,
@@ -341,6 +344,19 @@ class SettingsRepository(private val context: Context) {
         context.dataStore.data.first()[Keys.PRO_LICENSE]
     } catch (e: Exception) {
         null
+    }
+
+    // ---- Периодическая проверка отзыва (57.8) ----
+
+    /** Время последней успешной проверки /entitlement; 0 — не проверялось. */
+    suspend fun getEntitlementCheckedAt(): Long = try {
+        context.dataStore.data.first()[Keys.ENTITLEMENT_CHECKED_AT] ?: 0L
+    } catch (e: Exception) {
+        0L
+    }
+
+    suspend fun setEntitlementCheckedAt(epochMs: Long) {
+        context.dataStore.edit { it[Keys.ENTITLEMENT_CHECKED_AT] = epochMs }
     }
 
     // ---- Триал 14 дней (блоки 58.1, 58.2) ----

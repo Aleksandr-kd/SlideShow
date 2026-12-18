@@ -39,7 +39,9 @@ data class EntitlementResult(
     val pro: Boolean,
     val oid: String?,
     val license: String?,
-    val orders: List<ServerOrder>
+    val orders: List<ServerOrder>,
+    /** Заказ отозван (возврат средств): локальный Pro нужно снять. */
+    val revoked: Boolean = false
 )
 
 /** Ответ `POST /license/reissue` и `POST /promo`: подписанная лицензия. */
@@ -218,7 +220,8 @@ class LicenseApi(
                     pro = pro,
                     oid = json.optString("oid", "").takeIf { it.isNotEmpty() },
                     license = license,
-                    orders = parseServerOrders(json)
+                    orders = parseServerOrders(json),
+                    revoked = json.optBoolean("revoked", false)
                 )
             }
         }

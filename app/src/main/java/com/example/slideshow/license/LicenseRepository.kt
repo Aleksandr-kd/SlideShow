@@ -141,6 +141,25 @@ class LicenseRepository(
     }
 
     /**
+     * Полноценный отзыв (57.8): раз в сутки проверяем `/entitlement`. Если сервер
+     * сообщает, что заказ отозван (возврат средств), удаляем локальную лицензию —
+     * Pro отключается без переустановки. При недоступности сети лицензию не
+     * трогаем: отзыв не должен срабатывать из-за обрыва связи.
+     */
+    suspend fun checkRevocationIfStale(nowMs: Long = nowProvider()): Boolean {
+        if (currentState() !is LicenseState.Pro) return false
+        val last = settingsRepository.getEntitlementCheckedAt()
+        if (last > 0L && nowMs - last < ENTITLEMENT_CHECK_INTERVAL_MS) return false
+        val result = licenseApi.entitlement(expectedDev)
+        if (result !is ApiResult.Ok) return false
+        settingsRepository.setEntitlementCheckedAt(nowMs)
+        if (!result.value.revoked) return false
+        settingsRepository.clearProLicense()
+        refresh()
+        return true
+    }
+
+    /**
      * Запустить триал, если пользователь не Pro/grandfathered и триал ещё не
      * начинался. Возвращает true, если триал запущен или уже был запущен;
      * false — сервер недоступен/ошибка (без старта).
@@ -168,5 +187,10 @@ class LicenseRepository(
             return LicenseState.Trial(trial.until)
         }
         return LicenseState.Demo
+    }
+
+    private companion object {
+        /** Интервал периодической проверки отзыва — раз в сутки. */
+        const val ENTITLEMENT_CHECK_INTERVAL_MS = 24L * 60L * 60L * 1000L
     }
 }

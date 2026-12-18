@@ -232,7 +232,12 @@ private suspend fun evaluateGate(
     if (clock.status == ClockGuard.Status.CLOCK_MISMATCH) return GateBlock.ClockMismatch
 
     val current = licenseRepository.currentState()
-    if (current is LicenseState.Pro) return null
+    if (current is LicenseState.Pro) {
+        // Полноценный отзыв (57.8): раз в сутки проверяем, не отозван ли заказ
+        // (возврат средств). При недоступности сети Pro сохраняется.
+        licenseRepository.checkRevocationIfStale(clock.nowMs)
+        if (licenseRepository.currentState() is LicenseState.Pro) return null
+    }
 
     if (needNetwork) settingsRepository.setNetworkGatePassed()
 
