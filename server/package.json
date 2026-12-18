@@ -16,6 +16,7 @@
     "export-orders": "node scripts/export-orders.js",
     "create-promo": "node scripts/create-promo.js",
     "revoke-order": "node scripts/revoke-order.js",
+    "reset-cooldown": "node scripts/reset-cooldown.js",
     "smoke-test": "node scripts/smoke-test.js"
   }
 }

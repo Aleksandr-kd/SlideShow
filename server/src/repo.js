@@ -215,6 +215,36 @@ async function allocateActivation(oid, dev, now, { limit, cooldownMs }) {
   });
 }
 
+/**
+ * Точечно снять кулдаун перевыдачи для заказа (обращение в поддержку):
+ * сдвигает время активаций назад так, чтобы последняя была раньше
+ * `now - cooldownMs`. Слоты и привязки устройств не меняются.
+ */
+async function resetReissueCooldown(oid, now, cooldownMs) {
+  const activations = await getActivations(oid);
+  if (!activations.length) return { ok: false, reason: 'no_activations' };
+  const lastAt = activations.reduce((max, a) => Math.max(max, a.at), 0);
+  if (lastAt === 0 || now - lastAt >= cooldownMs) {
+    return { ok: true, already: true, shiftedMs: 0 };
+  }
+  const shift = (now - cooldownMs) - lastAt; // отрицательный
+  await withTransaction(async (exec) => {
+    for (const a of activations) {
+      await exec(
+        `UPSERT INTO activations (oid, dev, at, slot)
+         VALUES ($oid, $dev, $at, $slot);`,
+        {
+          oid,
+          dev: a.dev,
+          at: Math.max(0, a.at + shift),
+          slot: typed(TypedValues.uint32(a.slot)),
+        }
+      );
+    }
+  });
+  return { ok: true, already: false, shiftedMs: shift };
+}
+
 // ---------- trials ----------
 
 async function startOrGetTrial(dev, now) {
@@ -384,6 +414,7 @@ module.exports = {
   getActivations,
   getActivation,
   allocateActivation,
+  resetReissueCooldown,
   startOrGetTrial,
   getPromo,
   createPromo,

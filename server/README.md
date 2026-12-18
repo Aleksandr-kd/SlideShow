@@ -87,6 +87,7 @@ node scripts/create-promo.js --code RUSTORE2026 --max 20 --days 90 --pro-days 36
 # --days — срок жизни кода, --pro-days — срок Pro при активации
 node scripts/revoke-order.js --oid ABCDEFGHJK      # отзыв заказа (возврат средств)
 node scripts/revoke-order.js --oid ABCDEFGHJK --unrevoke  # снять отзыв
+node scripts/reset-cooldown.js --oid ABCDEFGHJK    # точечно снять кулдаун перевыдачи (поддержка)
 API_URL=https://d5dd8drp73goaok22o6t.k1mxzkh0.apigw.yandexcloud.net \
   SMOKE_PROMO_CODE=... node scripts/smoke-test.js
 
@@ -140,3 +141,9 @@ smoke-теста (trial, order/reuse, status pending→succeeded, подпись
   Pro отключается без переустановки. При недоступности сети лицензия не удаляется.
 - Отозванный заказ не восстанавливается через `/entitlement` и не выдаётся в
   «Мои покупки»; `/license/reissue` по нему возвращает `order_revoked`.
+- Кулдаун перевыдачи (24 ч) можно снять точечно для обращения в поддержку:
+  ```bash
+  node scripts/reset-cooldown.js --oid <OID>
+  ```
+  Скрипт сдвигает время активаций заказа назад, чтобы кулдаун истёк; слоты и
+  привязки устройств не меняются. Лимит 3 активаций это не обходит.
