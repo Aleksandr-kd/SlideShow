@@ -85,8 +85,8 @@ android {
         applicationId = "com.example.slideshow"
         minSdk = 24
         targetSdk = 35
-        versionCode = 15
-        versionName = "3.1"
+        versionCode = 16
+        versionName = "3.2"
         buildConfigField("String", "MYTRACKER_SDK_KEY", "\"$myTrackerKey\"")
         buildConfigField("long", "BUILD_TIME", "${buildTimeMs}L")
         buildConfigField("long", "FIRST_RELEASE_AT", "${firstReleaseAtMs}L")
@@ -133,6 +133,12 @@ android {
         compose = true
         buildConfig = true
     }
+    testOptions {
+        unitTests {
+            // Robolectric: тестам нужны ресурсы (res/raw/license_pub.pem) и Android-API.
+            isIncludeAndroidResources = true
+        }
+    }
 }
 
 dependencies {
@@ -160,4 +166,9 @@ dependencies {
     implementation(libs.androidx.media3.exoplayer)
     implementation(libs.androidx.browser)
     debugImplementation(libs.androidx.ui.tooling)
+
+    testImplementation(libs.junit)
+    testImplementation(libs.robolectric)
+    testImplementation(libs.mockk)
+    testImplementation(libs.kotlinx.coroutines.test)
 }

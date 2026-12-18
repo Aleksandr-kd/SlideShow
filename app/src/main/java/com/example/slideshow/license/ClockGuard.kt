@@ -36,6 +36,12 @@ object ClockGuard {
     @Volatile
     private var serverSyncedThisProcess = false
 
+    /** Сброс состояния между тестами (62.1). */
+    @androidx.annotation.VisibleForTesting
+    internal fun resetServerSyncForTests() {
+        serverSyncedThisProcess = false
+    }
+
     suspend fun ensureClockIsTrusted(
         settingsRepository: SettingsRepository,
         api: LicenseApi,
