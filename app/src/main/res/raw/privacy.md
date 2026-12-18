@@ -56,7 +56,3 @@
 
 - libheif — https://github.com/strukturag/libheif
 - libde265 — https://github.com/strukturag/libde265
-
-Тексты лицензий LGPL-3.0 прилагаются к исходному коду по ссылкам выше. По
-запросу на `slide_krd@mail.ru` предоставляется копия исходного кода
-используемых версий библиотек.
