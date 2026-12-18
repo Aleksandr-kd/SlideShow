@@ -72,7 +72,9 @@ private val DarkColors = darkColorScheme(
     surfaceContainerHighest = Color(0xFF2A2A2E),
     outline = Color(0xFF5A5A5F),
     outlineVariant = Color(0xFF3A3A3F),
-    error = Color(0xFFFFB4AB),
+    // Явный красный для ошибок/предупреждений: мягкий #FFB4AB читался как
+    // розовый, а подсказка «Проверьте дату…» должна быть красной в обеих темах.
+    error = Color(0xFFFF5252),
     onError = Color(0xFF601410)
 )
 

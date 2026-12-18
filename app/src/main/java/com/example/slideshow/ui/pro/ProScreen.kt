@@ -328,7 +328,11 @@ private fun ProStatusCard(state: LicenseState, demoByClock: Boolean = false) {
                 Text(
                     text = message,
                     style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = if (state is LicenseState.Demo && demoByClock) {
+                        MaterialTheme.colorScheme.error
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    }
                 )
             }
         }
