@@ -143,6 +143,13 @@ fun SettingsScreen(
     val licenseState by viewModel.licenseState.collectAsStateWithLifecycle()
     val autostartAvailable = licenseState is LicenseState.Pro ||
         licenseState is LicenseState.Grandfathered
+    // Когда Pro не действует (демо/триал), сбрасываем сохранённый автозапуск:
+    // после возврата Pro переключатель не должен оказаться включённым сам собой.
+    LaunchedEffect(autostartAvailable, settings.autostartEnabled) {
+        if (!autostartAvailable && settings.autostartEnabled) {
+            viewModel.setAutostartEnabled(false)
+        }
+    }
     val context = LocalContext.current
     val notificationsEnabled = NotificationManagerCompat.from(context).areNotificationsEnabled()
     val fullScreenAllowed = if (Build.VERSION.SDK_INT >= 34) {
@@ -260,7 +267,9 @@ fun SettingsScreen(
                         )
                     }
                     Switch(
-                        checked = settings.autostartEnabled,
+                        // В демо/триале фича недоступна: не показываем сохранённое
+                        // «включено» — переключатель должен выглядеть выключенным.
+                        checked = autostartAvailable && settings.autostartEnabled,
                         onCheckedChange = { enabled ->
                             viewModel.setAutostartEnabled(enabled)
                             if (enabled && Build.VERSION.SDK_INT >= 33 &&
