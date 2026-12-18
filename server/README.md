@@ -106,6 +106,16 @@ smoke-теста (trial, order/reuse, status pending→succeeded, подпись
 - При превышении возвращается `429 {"ok":false,"error":"rate_limited"}`.
 - `GET /health` проверяет YDB, ключ подписи и настройки платежей; `503` при сбое.
   Используется для мониторинга/алерта в Yandex Cloud Monitoring.
+- Алерты в Monium (проект `folder__b1g7pkkqm17bfav9l39v`, каталог
+  `b1g7pkkqm17bfav9l39v`):
+  - «slideshow-api: ошибки функции» — метрика `functions_errors`
+    (`service="__serverless-functions__"`, `resource_id="slideshow-api"`),
+    порог `> 0` (Warning 0 / Alarm 0.5);
+  - «slideshow-api: 5xx API Gateway» — метрика
+    `api_gateway.errors_count_per_second` (`service="__serverless-apigateway__"`,
+    `gateway="slideshow-api-gw"`, `code=~"5.*"`), порог `> 0`;
+  - уведомления — Telegram (`@aleks_krd_it`) и email; статусы срабатывания
+    `Alarm`/`Warning`, политика отсутствия данных — `Ok` (без шума на `No data`).
 - В логах только `kind`/`code`/`provider`/`http` — без тел запросов, `dev`, `oid`,
   email и секретов.
 - `OPTIONS`/неизвестные пути — `404/405`; тело запроса ограничено 16 КБ.
