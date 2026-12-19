@@ -432,6 +432,7 @@ private fun FeatureRow(text: String) {
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun PendingOrderCard(
     order: PendingOrder,
@@ -439,6 +440,12 @@ private fun PendingOrderCard(
     onOpen: () -> Unit,
     onCheckAgain: () -> Unit
 ) {
+    val context = LocalContext.current
+    val clipboard = LocalClipboardManager.current
+    val copyOrder: () -> Unit = {
+        clipboard.setText(AnnotatedString(order.oid))
+        Toast.makeText(context, R.string.pro_order_copied, Toast.LENGTH_SHORT).show()
+    }
     Surface(
         shape = RoundedCornerShape(20.dp),
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -455,7 +462,12 @@ private fun PendingOrderCard(
             )
             Text(
                 text = stringResource(R.string.pro_order_number, order.oid),
-                style = MaterialTheme.typography.bodyMedium
+                style = MaterialTheme.typography.bodyMedium,
+                modifier = Modifier.combinedClickable(
+                    onClick = {},
+                    onLongClick = copyOrder,
+                    onDoubleClick = copyOrder
+                )
             )
             Text(
                 text = stringResource(R.string.pro_payment_message),
@@ -629,11 +641,18 @@ private fun PurchasesCard(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun PurchaseRow(
     record: PurchaseRecord,
     onSendEmail: (PurchaseRecord) -> Unit
 ) {
+    val context = LocalContext.current
+    val clipboard = LocalClipboardManager.current
+    val copyOrder: () -> Unit = {
+        clipboard.setText(AnnotatedString(record.oid))
+        Toast.makeText(context, R.string.pro_order_copied, Toast.LENGTH_SHORT).show()
+    }
     val date = formatDate(record.paidAt.takeIf { it > 0L } ?: record.createdAt)
     Row(
         verticalAlignment = Alignment.CenterVertically,
@@ -643,7 +662,12 @@ private fun PurchaseRow(
             Text(
                 text = stringResource(R.string.pro_order_number, record.oid),
                 style = MaterialTheme.typography.bodyMedium,
-                fontWeight = FontWeight.Medium
+                fontWeight = FontWeight.Medium,
+                modifier = Modifier.combinedClickable(
+                    onClick = {},
+                    onLongClick = copyOrder,
+                    onDoubleClick = copyOrder
+                )
             )
             Text(
                 text = date + " · " + stringResource(purchaseStatusLabel(record.status)),

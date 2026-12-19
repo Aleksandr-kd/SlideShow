@@ -182,6 +182,7 @@
     <string name="pro_payment_title">Оплата обрабатывается</string>
     <string name="pro_payment_message">Если вы уже оплатили, нажмите «Проверить снова». СБП может зачисляться до нескольких минут.</string>
     <string name="pro_order_number">Заказ № %1$s</string>
+    <string name="pro_order_copied">Номер заказа скопирован</string>
     <string name="pro_payment_canceled_title">Оплата отменена</string>
     <string name="pro_payment_canceled_message">Деньги не списаны. Вы можете попробовать снова.</string>
     <string name="pro_check_again">Проверить снова</string>
