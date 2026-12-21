@@ -288,7 +288,7 @@ fun SettingsScreen(
                     Text(
                         text = stringResource(R.string.settings_autostart_pro),
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.primary
+                        color = MaterialTheme.colorScheme.error
                     )
                 } else {
                     Text(

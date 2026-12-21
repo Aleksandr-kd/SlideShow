@@ -89,7 +89,7 @@
     <string name="settings_autostart">Автозапуск</string>
     <string name="settings_autostart_title">Запускать при включении</string>
     <string name="settings_autostart_hint">После загрузки устройства запускается слайд-шоу</string>
-    <string name="settings_autostart_pro">Доступно в Pro</string>
+    <string name="settings_autostart_pro">Доступно при покупке приложения</string>
     <string name="settings_autostart_miui">На Xiaomi/Redmi разрешите автозапуск в настройках MIUI, иначе система заблокирует запуск.</string>
     <string name="settings_autostart_notifications">Разрешите уведомления, иначе автозапуск не покажет экран запуска.</string>
     <string name="settings_autostart_fullscreen">Разрешите полноэкранные уведомления для автоматического запуска.</string>
