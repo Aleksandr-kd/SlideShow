@@ -123,7 +123,7 @@
 
     <!-- Trial (блок 58.1) -->
     <string name="trial_welcome_title">У вас версия Pro на 14 дней</string>
-    <string name="trial_welcome_message">Пробный период активен до %1$s. Все возможности Pro доступны бесплатно.</string>
+    <string name="trial_welcome_message">Пробный период активен до %1$s. Возможности Pro доступны бесплатно.</string>
     <string name="trial_welcome_continue">Продолжить</string>
     <string name="trial_failed_title">Не удалось запустить пробный период</string>
     <string name="trial_failed_message">Проверьте подключение к интернету и попробуйте снова.</string>
