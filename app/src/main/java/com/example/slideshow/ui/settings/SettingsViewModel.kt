@@ -30,7 +30,7 @@ class SettingsViewModel(
     val settings: StateFlow<Settings> = settingsRepository.settings
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), Settings())
 
-    // Для переключателя автозапуска: фича доступна только Pro/Grandfathered.
+    // Для переключателя автозапуска: фича доступна только Pro.
     val licenseState: StateFlow<LicenseState> = licenseRepository.state
 
     // FE-M7: DataStore.edit может бросить IOException (диск заполнен, файл

@@ -164,8 +164,6 @@
     <string name="pro_status_trial_message">Функции Pro доступны до %1$s.</string>
     <string name="pro_status_demo_title">Демо-режим</string>
     <string name="pro_status_demo_message">До 10 фото, без повтора и музыки. В Pro — все фото и по кругу.</string>
-    <string name="pro_status_grandfathered_title">Pro доступен</string>
-    <string name="pro_status_grandfathered_message">Вы установили приложение до введения платного Pro — все функции доступны как раньше.</string>
     <string name="pro_price_title">Слайд-шоу на Всё Pro</string>
     <string name="pro_price_value">499 ₽</string>
     <string name="pro_price_note">На год</string>

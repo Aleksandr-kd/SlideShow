@@ -22,29 +22,6 @@ val hasReleaseKeystore = !releaseStoreFile.isNullOrBlank() &&
     !releaseKeyAlias.isNullOrBlank() &&
     !releaseKeyPassword.isNullOrBlank()
 
-// --- Монетизация: окно grandfathering (блок 56) ---
-// BUILD_TIME — время сборки APK. Берём время последнего коммита: стабильно
-// между пересборками и близко к дате релиза. Переопределяется SLIDESHOW_BUILD_TIME
-// (epoch ms). Используется как граница «установлено до платного релиза», пока
-// не задана PAYWALL_RELEASE_AT.
-val buildTimeMs: Long = secretFrom("SLIDESHOW_BUILD_TIME")?.toLongOrNull()
-    ?: runCatching {
-        val process = ProcessBuilder("git", "log", "-1", "--format=%ct")
-            .directory(rootProject.projectDir)
-            .redirectErrorStream(true)
-            .start()
-        val out = process.inputStream.bufferedReader().use { it.readText() }.trim()
-        process.waitFor()
-        out.toLong() * 1000L
-    }.getOrNull()
-    ?: System.currentTimeMillis()
-
-// 1.3 опубликована 05.09.2026 00:00 МСК — начало окна grandfathering.
-val firstReleaseAtMs = 1788555600000L
-// Дата релиза 3.2 (платного). 0 = ещё не известна; верхняя граница — BUILD_TIME.
-// Заполнить при релизе 3.2 (блок 62.3).
-val paywallReleaseAtMs = 0L
-
 // --- Монетизация: адрес сервера лицензий (блок 56.3) ---
 // По умолчанию — задеплоенный API Gateway (см. server/README.md). Переопределяется
 // SLIDESHOW_API_BASE_URL (например, для локального стенда). Только HTTPS:
@@ -88,9 +65,6 @@ android {
         versionCode = 16
         versionName = "3.2"
         buildConfigField("String", "MYTRACKER_SDK_KEY", "\"$myTrackerKey\"")
-        buildConfigField("long", "BUILD_TIME", "${buildTimeMs}L")
-        buildConfigField("long", "FIRST_RELEASE_AT", "${firstReleaseAtMs}L")
-        buildConfigField("long", "PAYWALL_RELEASE_AT", "${paywallReleaseAtMs}L")
         buildConfigField("String", "API_BASE_URL", "\"$apiBaseUrl\"")
     }
 

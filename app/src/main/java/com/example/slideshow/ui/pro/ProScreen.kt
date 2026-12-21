@@ -127,11 +127,9 @@ fun ProScreen(
             ProStatusCard(uiState.licenseState, uiState.demoByClock)
 
             val proActive = uiState.licenseState is LicenseState.Pro
-            val isGrandfathered = uiState.licenseState is LicenseState.Grandfathered
-            val isPro = proActive || isGrandfathered
             // Оффер виден и активному Pro: продление вручную, вторая оплата
-            // добавляет период к дате окончания. Grandfathered не продлевает.
-            if (!isGrandfathered && uiState.pendingOrder == null) {
+            // добавляет период к дате окончания.
+            if (uiState.pendingOrder == null) {
                 ProOfferCard(
                     isPro = proActive,
                     buying = uiState.buying,
@@ -157,7 +155,7 @@ fun ProScreen(
                 onRestore = viewModel::restorePurchase
             )
 
-            if (!isPro) {
+            if (!proActive) {
                 PromoCard(
                     value = uiState.promoInput,
                     busy = uiState.redeemingPromo,
@@ -276,12 +274,6 @@ private fun ProStatusCard(state: LicenseState, demoByClock: Boolean = false) {
                     tint = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.size(32.dp)
                 )
-                is LicenseState.Grandfathered -> Icon(
-                    Icons.Filled.Star,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(32.dp)
-                )
                 is LicenseState.Trial -> Icon(
                     Icons.Filled.Schedule,
                     contentDescription = null,
@@ -299,7 +291,6 @@ private fun ProStatusCard(state: LicenseState, demoByClock: Boolean = false) {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 val title = when (state) {
                     is LicenseState.Pro -> R.string.pro_status_pro_title
-                    is LicenseState.Grandfathered -> R.string.pro_status_grandfathered_title
                     is LicenseState.Trial -> R.string.pro_status_trial_title
                     is LicenseState.Demo -> R.string.pro_status_demo_title
                 }
@@ -309,7 +300,6 @@ private fun ProStatusCard(state: LicenseState, demoByClock: Boolean = false) {
                     } else {
                         stringResource(R.string.pro_status_pro_message_forever)
                     }
-                    is LicenseState.Grandfathered -> stringResource(R.string.pro_status_grandfathered_message)
                     is LicenseState.Trial -> stringResource(
                         R.string.pro_status_trial_message,
                         formatDate(state.untilEpochMs)

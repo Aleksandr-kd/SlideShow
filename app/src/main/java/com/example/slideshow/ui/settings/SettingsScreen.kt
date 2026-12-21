@@ -141,8 +141,7 @@ fun SettingsScreen(
 ) {
     val settings by viewModel.settings.collectAsStateWithLifecycle()
     val licenseState by viewModel.licenseState.collectAsStateWithLifecycle()
-    val autostartAvailable = licenseState is LicenseState.Pro ||
-        licenseState is LicenseState.Grandfathered
+    val autostartAvailable = licenseState is LicenseState.Pro
     // Когда Pro не действует (демо/триал), сбрасываем сохранённый автозапуск:
     // после возврата Pro переключатель не должен оказаться включённым сам собой.
     LaunchedEffect(autostartAvailable, settings.autostartEnabled) {

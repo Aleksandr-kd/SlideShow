@@ -17,7 +17,7 @@ import kotlinx.coroutines.launch
  *
  * Запускает приложение только если:
  * - пользователь включил «Запускать при включении» в настройках;
- * - лицензия действует (Pro или Grandfathered).
+ * - лицензия действует (Pro).
  *
  * На Android 10+ прямой запуск Activity из BOOT_COMPLETED блокируется
  * системой. Поэтому показываем high-priority уведомление с full-screen intent:
@@ -41,7 +41,7 @@ class BootReceiver : BroadcastReceiver() {
                 val app = context.applicationContext as? SlideShowApplication ?: return@launch
                 if (!app.settingsRepository.getAutostartEnabled()) return@launch
                 val state = app.licenseRepository.currentState()
-                val isPro = state is LicenseState.Pro || state is LicenseState.Grandfathered
+                val isPro = state is LicenseState.Pro
                 if (!isPro) return@launch
 
                 // Прямой старт из BOOT_COMPLETED разрешён, если у приложения

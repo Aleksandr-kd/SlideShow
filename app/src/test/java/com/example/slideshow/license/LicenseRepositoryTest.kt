@@ -25,7 +25,9 @@ import java.util.Base64
 /**
  * 62.1: идемпотентность состояний лицензии.
  *
- * Проверяем, что повторные вызовы не дёргают сеть и что отзыв снимает Pro.
+ * Проверяем, что повторные вызовы не дёргают сеть, что отзыв снимает Pro,
+ * а любой не-Pro пользователь (в том числе после обновления со старой версии,
+ * без отдельного grandfathering) получает обычный 14-дневный триал.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(application = com.example.slideshow.TestApplication::class)
@@ -68,7 +70,6 @@ class LicenseRepositoryTest {
         verifier = LicenseVerifier(keyPair.public),
         expectedPackage = pkg,
         expectedDev = dev,
-        installInfo = InstallInfo(firstInstallTime = 0L, buildTime = 0L, legacyDataPresent = false),
         licenseApi = api,
         scope = scope,
         nowProvider = { 1_000L }
@@ -105,6 +106,62 @@ class LicenseRepositoryTest {
         val repository = repo(settings, api, CoroutineScope(UnconfinedTestDispatcher(testScheduler)))
         assertTrue(repository.startTrialIfNeeded())
         coVerify(exactly = 0) { api.startTrial(any()) }
+    }
+
+    @Test
+    fun `не-Pro пользователь без триала получает триал через trial start`() = runTest {
+        val settings = mockk<SettingsRepository>(relaxed = true)
+        val api = mockk<LicenseApi>(relaxed = true)
+        stubFlows(settings, null, null)
+        coEvery { settings.getProLicense() } returns null
+        coEvery { settings.getTrialInfo() } returns null
+        val started = TrialStartResult(startedAt = 1_000L, until = 1_000L + 14L * 24 * 60 * 60 * 1000)
+        coEvery { api.startTrial(dev) } returns started
+
+        val repository = repo(settings, api, CoroutineScope(UnconfinedTestDispatcher(testScheduler)))
+        assertTrue(repository.startTrialIfNeeded())
+        coVerify(exactly = 1) { api.startTrial(dev) }
+        coVerify(exactly = 1) { settings.saveTrial(TrialInfo(started.startedAt, started.until)) }
+    }
+
+    @Test
+    fun `ошибка trial start не сохраняет триал`() = runTest {
+        val settings = mockk<SettingsRepository>(relaxed = true)
+        val api = mockk<LicenseApi>(relaxed = true)
+        stubFlows(settings, null, null)
+        coEvery { settings.getProLicense() } returns null
+        coEvery { settings.getTrialInfo() } returns null
+        coEvery { api.startTrial(dev) } returns null
+
+        val repository = repo(settings, api, CoroutineScope(UnconfinedTestDispatcher(testScheduler)))
+        assertFalse(repository.startTrialIfNeeded())
+        coVerify(exactly = 0) { settings.saveTrial(any()) }
+    }
+
+    @Test
+    fun `после старта триала состояние Trial, а не бесплатный Pro`() = runTest {
+        val settings = mockk<SettingsRepository>(relaxed = true)
+        val api = mockk<LicenseApi>(relaxed = true)
+        val trial = TrialInfo(startedAt = 1_000L, until = 10_000L)
+        stubFlows(settings, null, trial)
+        coEvery { settings.getProLicense() } returns null
+        coEvery { settings.getTrialInfo() } returns trial
+
+        val repository = repo(settings, api, CoroutineScope(UnconfinedTestDispatcher(testScheduler)))
+        assertTrue(repository.currentState(nowMs = 5_000L) is LicenseState.Trial)
+    }
+
+    @Test
+    fun `без лицензии и триала состояние Demo`() = runTest {
+        val settings = mockk<SettingsRepository>(relaxed = true)
+        val api = mockk<LicenseApi>(relaxed = true)
+        stubFlows(settings, null, null)
+        coEvery { settings.getProLicense() } returns null
+        coEvery { settings.getTrialInfo() } returns null
+
+        val repository = repo(settings, api, CoroutineScope(UnconfinedTestDispatcher(testScheduler)))
+        assertFalse(repository.currentState(nowMs = 5_000L) is LicenseState.Pro)
+        assertFalse(repository.currentState(nowMs = 5_000L) is LicenseState.Trial)
     }
 
     @Test

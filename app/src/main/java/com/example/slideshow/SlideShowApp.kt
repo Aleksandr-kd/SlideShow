@@ -46,10 +46,9 @@ fun SlideShowApp(autostart: Boolean = false) {
     val settings by app.settingsRepository.settings.collectAsStateWithLifecycle(initialValue = Settings())
 
     SlideShowTheme(themeMode = settings.theme) {
-        // Блок 56: grandfathered проходят сразу; остальным — гейт первого
-        // запуска (/ping) и защита от отката часов (/time) до любого экрана.
+        // Блок 56: гейт первого запуска (/ping) и защита от отката часов
+        // (/time) до любого экрана.
         LicenseGate(
-            installInfo = app.installInfo,
             settingsRepository = app.settingsRepository,
             licenseRepository = app.licenseRepository,
             licenseApi = app.licenseApi
@@ -61,7 +60,7 @@ fun SlideShowApp(autostart: Boolean = false) {
                 if (!autostart) return@LaunchedEffect
                 val canStart = withContext(Dispatchers.IO) {
                     val state = app.licenseRepository.currentState()
-                    val pro = state is LicenseState.Pro || state is LicenseState.Grandfathered
+                    val pro = state is LicenseState.Pro
                     pro && app.imageRepository.getUris().isNotEmpty()
                 }
                 if (canStart) {

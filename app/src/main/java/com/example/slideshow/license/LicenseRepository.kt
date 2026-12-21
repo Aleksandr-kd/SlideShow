@@ -19,8 +19,7 @@ import kotlinx.coroutines.flow.stateIn
  * хранилища (булев флаг «pro=true» не является источником истины). Смена
  * состояния применяется без перезапуска приложения через [StateFlow].
  *
- * Приоритет: Pro (валидная лицензия) → Grandfathered (блок 56) → Trial (блок 58)
- * → Demo.
+ * Приоритет: Pro (валидная лицензия) → Trial (блок 58) → Demo.
  *
  * Время окончания триала намеренно не тикает по таймеру: `refresh()` вызывается
  * при запуске/возврате на экран выбора и при старте показа (блок 58.5), чтобы
@@ -31,7 +30,6 @@ class LicenseRepository(
     private val verifier: LicenseVerifier?,
     private val expectedPackage: String,
     private val expectedDev: String,
-    private val installInfo: InstallInfo,
     private val licenseApi: LicenseApi,
     private val scope: CoroutineScope,
     private val nowProvider: () -> Long = System::currentTimeMillis
@@ -160,13 +158,13 @@ class LicenseRepository(
     }
 
     /**
-     * Запустить триал, если пользователь не Pro/grandfathered и триал ещё не
-     * начинался. Возвращает true, если триал запущен или уже был запущен;
+     * Запустить триал, если пользователь не Pro и триал ещё не начинался.
+     * Возвращает true, если триал запущен или уже был запущен;
      * false — сервер недоступен/ошибка (без старта).
      */
     suspend fun startTrialIfNeeded(): Boolean {
         val current = currentState()
-        if (current is LicenseState.Pro || current is LicenseState.Grandfathered) return true
+        if (current is LicenseState.Pro) return true
         if (settingsRepository.getTrialInfo() != null) return true
         val started = licenseApi.startTrial(expectedDev) ?: return false
         settingsRepository.saveTrial(TrialInfo(started.startedAt, started.until))
@@ -179,9 +177,6 @@ class LicenseRepository(
         // Pro действует, пока не истёк exp; 0 — бессрочная лицензия.
         if (payload != null && (payload.exp == 0L || nowMs < payload.exp)) {
             return LicenseState.Pro(payload.exp)
-        }
-        if (Grandfathering.isGrandfathered(installInfo)) {
-            return LicenseState.Grandfathered
         }
         if (trial != null && nowMs < trial.until) {
             return LicenseState.Trial(trial.until)

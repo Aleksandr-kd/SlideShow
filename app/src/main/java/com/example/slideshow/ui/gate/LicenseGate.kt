@@ -37,8 +37,6 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import com.example.slideshow.R
 import com.example.slideshow.data.SettingsRepository
 import com.example.slideshow.license.ClockGuard
-import com.example.slideshow.license.Grandfathering
-import com.example.slideshow.license.InstallInfo
 import com.example.slideshow.license.LicenseApi
 import com.example.slideshow.license.LicenseRepository
 import com.example.slideshow.license.LicenseState
@@ -61,8 +59,6 @@ private sealed interface GateBlock {
  * Гейт первого запуска, защита от отката часов и старт триала
  * (блоки 56.3–56.5, 58.1).
  *
- * - Grandfathered-пользователи проходят сразу: ни гейта, ни сверки часов,
- *   ни триала.
  * - Pro-пользователи не запускают триал заново.
  * - Остальные при первом запуске должны получить реальный ответ `/ping`
  *   (флаг в DataStore, один раз); без сети показываем экран «Нужен интернет»
@@ -77,18 +73,11 @@ private sealed interface GateBlock {
  */
 @Composable
 fun LicenseGate(
-    installInfo: InstallInfo,
     settingsRepository: SettingsRepository,
     licenseRepository: LicenseRepository,
     licenseApi: LicenseApi,
     content: @Composable () -> Unit
 ) {
-    val grandfathered = remember(installInfo) { Grandfathering.isGrandfathered(installInfo) }
-    if (grandfathered) {
-        content()
-        return
-    }
-
     val scope = rememberCoroutineScope()
     // allowed=true, пока проверка не провалилась; при повторной проверке по
     // ON_RESUME контент не мигает экраном загрузки, если всё в порядке.
@@ -213,9 +202,7 @@ private suspend fun evaluateGate(
     licenseRepository: LicenseRepository,
     licenseApi: LicenseApi
 ): GateBlock? {
-    // Grandfathered не проходят сверку часов (56.5).
     val preClock = licenseRepository.currentState()
-    if (preClock is LicenseState.Grandfathered) return null
 
     // Первый запуск после установки: сеть нужна для /ping, /entitlement и
     // /trial/start. Дальше запуск локальный, кроме сверки часов через /time.
