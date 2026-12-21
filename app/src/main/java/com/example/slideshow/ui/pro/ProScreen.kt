@@ -209,7 +209,7 @@ fun ProScreen(
             onDismiss = { emailRecord = null },
             onOpenPrivacy = { showPrivacy = true },
             onSend = { email ->
-                val sent = sendPurchaseEmail(context, record, email)
+                val sent = sendPurchaseEmail(context, record, uiState.devCode, email)
                 if (!sent) {
                     Toast.makeText(context, R.string.pro_email_no_app, Toast.LENGTH_SHORT).show()
                 }
@@ -856,10 +856,15 @@ private fun purchaseStatusLabel(status: String): Int = when (status) {
  * Приложение не отправляет и не хранит email — письмо уходит из почтового
  * клиента пользователя; SMTP-доставка сервером — блок 60.
  */
-private fun sendPurchaseEmail(context: Context, record: PurchaseRecord, email: String): Boolean {
+private fun sendPurchaseEmail(
+    context: Context,
+    record: PurchaseRecord,
+    devCode: String,
+    email: String
+): Boolean {
     val date = formatDate(record.paidAt.takeIf { it > 0L } ?: record.createdAt)
     val subject = context.getString(R.string.pro_email_subject, record.oid)
-    val body = context.getString(R.string.pro_email_body, record.oid, date)
+    val body = context.getString(R.string.pro_email_body, record.oid, date, devCode)
     val intent = Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:" + Uri.encode(email))).apply {
         putExtra(Intent.EXTRA_SUBJECT, subject)
         putExtra(Intent.EXTRA_TEXT, body)

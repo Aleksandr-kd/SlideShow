@@ -224,7 +224,7 @@
     <string name="pro_purchase_status_promo">Промокод</string>
     <string name="pro_send_email">Отправить на email</string>
     <string name="pro_email_dialog_title">Отправить на email</string>
-    <string name="pro_email_dialog_message">Письмо с номером заказа № %1$s и инструкцией по восстановлению.</string>
+    <string name="pro_email_dialog_message">Письмо с номером заказа № %1$s, кодом устройства и инструкцией по восстановлению.</string>
     <string name="pro_email_hint">Email</string>
     <string name="pro_email_consent">Согласен на обработку персональных данных</string>
     <string name="pro_email_send">Отправить</string>
@@ -233,7 +233,7 @@
     <string name="privacy_title">Политика обработки персональных данных</string>
     <string name="privacy_close">Закрыть</string>
     <string name="pro_email_subject">Заказ № %1$s — Pro активирован</string>
-    <string name="pro_email_body">Здравствуйте!\n\nОплата по заказу № %1$s от %2$s на сумму 499 ₽ получена, Pro-функции активированы на 12 месяцев.\n\nСохраните номер заказа — он нужен, чтобы восстановить активацию на новом устройстве.\n\nПоддержка: slide_krd@mail.ru</string>
+    <string name="pro_email_body">Здравствуйте!\n\nОплата по заказу № %1$s от %2$s на сумму 499 ₽ получена, Pro-функции активированы на 12 месяцев.\n\nНомер заказа: %1$s\nКод устройства: %3$s\n\nСохраните номер заказа и код устройства — они нужны, чтобы восстановить активацию на новом устройстве.\n\nПоддержка: slide_krd@mail.ru</string>
     <string name="pro_error_network">Нет соединения с интернетом. Проверьте подключение и попробуйте снова.</string>
     <string name="pro_error_order">Не удалось создать заказ. Попробуйте позже.</string>
     <string name="pro_error_rate">Слишком много попыток. Попробуйте через некоторое время.</string>
