@@ -663,16 +663,19 @@ private fun PurchaseRow(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier.fillMaxWidth()
     ) {
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = stringResource(R.string.pro_order_number, record.oid),
-                style = MaterialTheme.typography.bodyMedium,
-                fontWeight = FontWeight.Medium,
-                modifier = Modifier.combinedClickable(
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .combinedClickable(
                     onClick = {},
                     onLongClick = copyOrder,
                     onDoubleClick = copyOrder
                 )
+        ) {
+            Text(
+                text = stringResource(R.string.pro_order_number, record.oid),
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.Medium
             )
             Text(
                 text = date + " · " + stringResource(purchaseStatusLabel(record.status)),
@@ -680,7 +683,10 @@ private fun PurchaseRow(
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
-        if (record.status == ProViewModel.STATUS_SUCCEEDED) {
+        if (record.status == ProViewModel.STATUS_SUCCEEDED ||
+            record.status == ProViewModel.STATUS_RESTORED ||
+            record.status == ProViewModel.STATUS_PROMO
+        ) {
             TextButton(onClick = { onSendEmail(record) }) {
                 Text(stringResource(R.string.pro_send_email))
             }
@@ -864,7 +870,12 @@ private fun sendPurchaseEmail(
 ): Boolean {
     val date = formatDate(record.paidAt.takeIf { it > 0L } ?: record.createdAt)
     val subject = context.getString(R.string.pro_email_subject, record.oid)
-    val body = context.getString(R.string.pro_email_body, record.oid, date, devCode)
+    val bodyRes = if (record.status == ProViewModel.STATUS_PROMO) {
+        R.string.pro_email_body_promo
+    } else {
+        R.string.pro_email_body
+    }
+    val body = context.getString(bodyRes, record.oid, date, devCode)
     val intent = Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:" + Uri.encode(email))).apply {
         putExtra(Intent.EXTRA_SUBJECT, subject)
         putExtra(Intent.EXTRA_TEXT, body)
