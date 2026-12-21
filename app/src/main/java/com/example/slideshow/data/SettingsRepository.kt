@@ -111,7 +111,7 @@ class SettingsRepository(private val context: Context) {
         .catch { e -> if (e is IOException) emit(emptyPreferences()) else throw e }
         .map { prefs ->
             Settings(
-                speedMs = SpeedPolicy.coerce(prefs[Keys.SPEED_MS] ?: 3000L),
+                speedMs = SpeedPolicy.coerce(prefs[Keys.SPEED_MS] ?: 5000L),
                 playOrder = parsePlayOrder(prefs[Keys.PLAY_ORDER]),
                 theme = parseTheme(prefs[Keys.THEME]),
                 transition = parseTransition(prefs[Keys.TRANSITION]),

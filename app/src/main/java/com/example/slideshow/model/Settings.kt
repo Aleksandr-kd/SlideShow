@@ -37,7 +37,7 @@ enum class StartButtonPosition {
 }
 
 data class Settings(
-    val speedMs: Long = 3000L,
+    val speedMs: Long = 5000L,
     val playOrder: PlayOrder = PlayOrder.SEQUENTIAL,
     val theme: ThemeMode = ThemeMode.SYSTEM,
     val transition: TransitionMode = TransitionMode.CROSSFADE,

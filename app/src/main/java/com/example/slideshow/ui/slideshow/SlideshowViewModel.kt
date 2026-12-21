@@ -39,7 +39,7 @@ data class SlideshowUiState(
     val images: List<Uri> = emptyList(),
     val order: List<Int> = listOf(),
     val position: Int = 0,
-    val speedMs: Long = 3000L,
+    val speedMs: Long = 5000L,
     val playOrder: PlayOrder = PlayOrder.SEQUENTIAL,
     val transition: TransitionMode = TransitionMode.CROSSFADE,
     val transitionSpeed: TransitionSpeed = TransitionSpeed.SLOW,
