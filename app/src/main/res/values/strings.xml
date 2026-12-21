@@ -216,6 +216,7 @@
     <string name="pro_promo_error_limit">Промокод больше не действует: исчерпан лимит активаций.</string>
     <string name="pro_promo_error_invalid">Проверьте промокод: 4–32 символа, буквы и цифры.</string>
     <string name="pro_purchases_title">Мои покупки</string>
+    <string name="pro_purchases_hint">Рекомендуем отправить чек на электронную почту для восстановления покупки в случае утери устройства.</string>
     <string name="pro_purchase_status_pending">Ожидает оплаты</string>
     <string name="pro_purchase_status_succeeded">Оплачено</string>
     <string name="pro_purchase_status_canceled">Отменено</string>

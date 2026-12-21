@@ -634,6 +634,11 @@ private fun PurchasesCard(
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.SemiBold
             )
+            Text(
+                text = stringResource(R.string.pro_purchases_hint),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
             purchases.forEach { record ->
                 PurchaseRow(record = record, onSendEmail = onSendEmail)
             }
