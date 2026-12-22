@@ -294,11 +294,10 @@ fun SlideshowScreen(
     // cache Coil, поэтому AnimatedContent переходит между двумя готовыми
     // кадрами — чёрной вспышки нет даже при интервале 1–2 с. Не успел декод —
     // держим предыдущий кадр (как стоковая галерея), а не чёрный экран.
+    //
+    // ВАЖНО: отдельную переменную `previous` для нижнего слоя-подложки НЕ
+    // заводить — см. предупреждение у AnimatedContent ниже (регрессия 22.12.2026).
     var shown by remember { mutableStateOf(current) }
-    // Кадр, показанный ДО текущего. Держим его отдельным нижним слоем, чтобы
-    // переходы не «проваливались» в чёрный фон (см. отрисовку ниже). В AOSP
-    // SlideshowView это mPrevTexture, который рисуется под mCurrentTexture.
-    var previous by remember { mutableStateOf<Uri?>(null) }
     LaunchedEffect(current, screenW, screenH) {
         val target = current
         if (target == shown) {
@@ -309,7 +308,6 @@ fun SlideshowScreen(
         while (System.currentTimeMillis() < deadline && !isCachedInMemory(target)) {
             delay(16)
         }
-        previous = shown
         shown = target
         // Сообщаем VM, что кадр реально показан: таймер ждёт именно этого и лишь
         // потом переходит к следующему — без «забегания» вперёд (баг Redmi 8:
@@ -353,25 +351,29 @@ fun SlideshowScreen(
                 }
             }
     ) {
-        // Подложка нужна ТОЛЬКО для кроссфейда: у него сумма альф старого и нового
-        // меньше 1, и без подложки в середине перехода проседает чёрный. У сдвига,
-        // масштаба и флипа кадры сменяются без «дыр» (кроют экран), а статичная
-        // подложка там оставляла бы прошлый слайд на заднем плане — тот самый
-        // баг «старый слайд остаётся, пока новый приходит».
-        if (state.transition == TransitionMode.CROSSFADE) {
-            previous?.let { prev ->
-                AsyncImage(
-                    model = imageRequest(prev),
-                    contentDescription = null,
-                    contentScale = ContentScale.Fit,
-                    modifier = Modifier.fillMaxSize()
-                )
-            }
-        }
-
         // Длительность перехода — АБСОЛЮТНАЯ и НЕ зависит от «Времени показа»:
         // «Медленно» всегда 1.6 с, «Средняя» 1.2 с, «Быстро» 0.8 с — и при 1 с,
         // и при 100 с интервале.
+        //
+        // ВАЖНО (регрессия 22.12.2026, не повторять): под AnimatedContent НЕЛЬЗЯ
+        // держать постоянную подложку с предыдущим кадром (AsyncImage(previous)
+        // отдельным слоем под AnimatedContent). Она не удаляется вместе с
+        // завершившимся переходом и живёт до следующей смены кадра. Когда у
+        // соседних фото разные пропорции (вертикаль 300×400 → горизонталь
+        // 400×300), ContentScale.Fit оставляет чёрные поля, и в них просвечивает
+        // этот предыдущий кадр — «одна фотка наложилась на другую». Раньше
+        // наложение маскировалось сплющиванием HEIC в старом фолбэке (62.10),
+        // после фикса пропорции стали реальными и баг стал виден. По той же
+        // причине подложка не нужна для SLIDE/ZOOM/FLIP: AnimatedContent сам
+        // держит уходящий кадр во время перехода.
+        //
+        // Для CROSSFADE старый кадр до конца перехода держит сам AnimatedContent
+        // через ExitTransition.None (100% альфы), а новый плавно проявляется
+        // через fadeIn. Сумма непрозрачности всё время 1 — чёрный фон не
+        // проседает (ради чего раньше и вводили подложку), а по завершении
+        // enter-анимации AnimatedContent удаляет старый слой. Пара
+        // fadeIn + fadeOut здесь не используется: оба кадра полупрозрачны
+        // одновременно, и между ними проступает фон.
         val transitionDuration = state.transitionSpeed.durationMs
         AnimatedContent(
             targetState = shown,
@@ -380,7 +382,7 @@ fun SlideshowScreen(
                     TransitionMode.NONE -> EnterTransition.None togetherWith ExitTransition.None
                     TransitionMode.CROSSFADE -> {
                         val spec = tween<Float>(transitionDuration)
-                        fadeIn(spec) togetherWith fadeOut(spec)
+                        fadeIn(spec) togetherWith ExitTransition.None
                     }
                     TransitionMode.SLIDE -> {
                         val spec = tween<IntOffset>(transitionDuration)
