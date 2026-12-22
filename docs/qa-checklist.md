@@ -1,9 +1,9 @@
-# Чек-лист проверок релиза 3.2.1 (62.2, 62.6 и правки)
+# Чек-лист проверок релиза 3.3 (62.2, 62.6 и правки)
 
 Как закинуть APK и прогнать базовые проверки:
 ```bash
 cd /Users/aleks/Rustore/SlideShow-main
-./build-release.sh                 # собрать подписанный APK 3.2.1
+./build-release.sh                 # собрать подписанный APK 3.3
 tools/install-and-check.sh         # установить на устройство/эмулятор + проверки
 # или конкретное устройство:
 tools/install-and-check.sh emulator-5554
@@ -18,15 +18,15 @@ tools/install-and-check.sh emulator-5554
 ```bash
 ./gradlew :app:testDebugUnitTest
 ```
-Ожидаем: `BUILD SUCCESSFUL`, 25 тестов (лицензия, демо-лимит, откат часов,
-идемпотентность состояний, триал для всех без grandfathering).
+Ожидаем: `BUILD SUCCESSFUL`, 31 тест (лицензия, демо-лимит, откат часов,
+идемпотентность состояний, триал для всех без grandfathering, пропорции HEIC).
 
 ## 62.3 — версия
 
 ```bash
 aapt dump badging app/build/outputs/apk/release/app-release.apk | grep ^package
 ```
-Ожидаем: `versionCode='17' versionName='3.2.1'`.
+Ожидаем: `versionCode='18' versionName='3.3'`.
 
 ## 62.4 — манифест и логи
 
@@ -76,8 +76,8 @@ shasum -a 256 app/build/outputs/apk/release/app-release.apk
 5. **Восстановление на втором устройстве**
    - На другом устройстве: экран Pro → «Восстановить покупку» → номер заказа.
    - Ожидаем: Pro на новом устройстве; кулдаун 24 ч; лимит 3 активаций.
-6. **Upgrade 1.3 → 3.2.1 (триал вместо grandfathering)**
-   - Устройство с установленной 1.3 и данными → обновить до 3.2.1.
+6. **Upgrade 1.3 → 3.3 (триал вместо grandfathering)**
+   - Устройство с установленной 1.3 и данными → обновить до 3.3.
    - Ожидаем: обычный сценарий — гейт → `/entitlement` → `/trial/start` →
      экран «Пробный период» с датой окончания; бесплатного Pro для старых
      установок нет. При уже истёкшем триале — демо (до 10 фото, без музыки).

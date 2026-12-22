@@ -548,3 +548,8 @@
 
 - [ ] 63.2, 63.3, 63.4, 63.6, U7, U8 — действия в RuStore Консоли/РКН на стороне владельца; код их не закрывает
 - [ ] 60.1–60.3 — серверная почта и ПД, отложены осознанно
+
+### 76. Релиз 3.3 (22.12.2026)
+
+- [x] 76.1. Версия поднята: `versionCode = 18`, `versionName = "3.3"` (22.12.2026); обновлены `docs/qa-checklist.md` (62.3, 62.1 — 31 тест) и комментарий `tools/install-and-check.sh`
+- [x] 76.2. Собран подписанный release APK 3.3 (15 882 366 байт, подпись v2, `zipalign -P 16` OK, класс `com.aliyun.libheif.IccType` в APK): md5 `2907ee4202dd3c02167362f673f757e1`, sha256 `0c88e6a711d2825fa43c110279574492dcc9e978ff5ec62728bd3ce5bc3a1065`; файл `~/Downloads/SlideShow-3.3-rustore.apk` (копия `/sdcard/Download/SlideShow-3.3-rustore.apk` на Redmi 8); установлен на эмулятор (`versionCode=18`, `versionName=3.3`); 31 юнит-тест зелёный
