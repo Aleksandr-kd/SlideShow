@@ -51,6 +51,11 @@ shasum -a 256 app/build/outputs/apk/release/app-release.apk
 - `zipalign -c -P 16 4` → `Verification successful`.
 - **HEIC-фото открывается** на эмуляторе с 16 KB (`sdk_gphone16k_arm64`) и на
   4 KB устройстве: выбрать HEIC в галерее → фото показывается, миниатюра в сетке.
+- **HEIC с поворотом (`irot`) не сплющивается** (62.10): в `logcat` при открытии
+  слайд-шоу есть `libheif : heif_getInfo ...` с ориентированными размерами
+  (например `300x400` для исходника `400x300` с `irot=90°`), нет
+  `ClassNotFoundException`/`Failed to find IccType`; превью в сетке и кадр в
+  слайд-шоу сохраняют пропорции.
 - Политика ПД содержит раздел «Открытые компоненты» (libheif/libde265, LGPL).
 
 ## 62.2 — ручные сценарии

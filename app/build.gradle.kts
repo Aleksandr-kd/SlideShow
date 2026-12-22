@@ -145,7 +145,8 @@ dependencies {
     implementation(libs.androidx.documentfile)
     implementation(libs.rustore.appupdate)
     implementation(libs.mytracker.sdk)
-    implementation(libs.libheif)
+    // libheif: Java-обвязка com.aliyun.libheif лежит в app/src/main/java/com/aliyun/libheif
+    // (синхронно с пересобранными .so из jniLibs), AAR 1.0.1 не используется.
     implementation(libs.androidx.media3.exoplayer)
     implementation(libs.androidx.browser)
     debugImplementation(libs.androidx.ui.tooling)

@@ -242,33 +242,38 @@ class HeicDecoder(
         knownSize: Pair<Int, Int>? = null,
         knownTarget: Pair<Int, Int>? = null,
     ): DecodeResult {
-        val src = knownSize ?: readBounds(inputBytes)
-            ?: throw IllegalStateException("Unable to read image bounds")
-        val target = knownTarget ?: safeOutputSize(src.first, src.second)
-        val outWidth = target.first
-        val outHeight = target.second
-
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-            runCatching { decodeWithImageDecoder(inputBytes, outWidth, outHeight) }
+            runCatching { decodeWithImageDecoder(inputBytes) }
                 .getOrNull()
                 ?.let { bmp ->
                     return DecodeResult(BitmapDrawable(options.context.resources, bmp), isSampled = true)
                 }
         }
 
-        val bmp = decodeWithBitmapFactory(inputBytes, outWidth, outHeight)
+        val src = knownSize ?: readBounds(inputBytes)
+            ?: throw IllegalStateException("Unable to read image bounds")
+        val target = knownTarget ?: safeOutputSize(src.first, src.second)
+        val bmp = decodeWithBitmapFactory(inputBytes, target.first, target.second)
             ?: throw IllegalStateException("Platform HEIC decode failed")
         return DecodeResult(BitmapDrawable(options.context.resources, bmp), isSampled = true)
     }
 
     @RequiresApi(Build.VERSION_CODES.P)
-    private fun decodeWithImageDecoder(inputBytes: ByteArray, outWidth: Int, outHeight: Int): Bitmap {
+    private fun decodeWithImageDecoder(inputBytes: ByteArray): Bitmap {
         val imageSource = ImageDecoder.createSource(ByteBuffer.wrap(inputBytes))
-        return ImageDecoder.decodeBitmap(imageSource) { decoder, _, _ ->
+        return ImageDecoder.decodeBitmap(imageSource) { decoder, info, _ ->
             // Аппаратный аллокатор, если доступен: 200 МП в software слишком долго.
             decoder.allocator = ImageDecoder.ALLOCATOR_DEFAULT
             decoder.isMutableRequired = false
-            decoder.setTargetSize(outWidth, outHeight)
+            // info.size — размер ПОСЛЕ трансформаций контейнера (irot/imir) и
+            // EXIF-ориентации: для 400x300 с irot=90° ImageDecoder отдаёт 300x400.
+            // BitmapFactory bounds при этом возвращает ispe (400x300) без поворота,
+            // и setTargetSize по ним растягивал/сплющивал кадр. Считаем цель от
+            // реальных (ориентированных) размеров.
+            val orientedWidth = info.size.width
+            val orientedHeight = info.size.height
+            val target = safeOutputSize(orientedWidth, orientedHeight)
+            decoder.setTargetSize(target.first, target.second)
         }
     }
 
@@ -291,9 +296,12 @@ class HeicDecoder(
         val raw = runCatching {
             BitmapFactory.decodeByteArray(inputBytes, 0, inputBytes.size, opts)
         }.getOrNull() ?: return null
-        if (raw.width == outWidth && raw.height == outHeight) return raw
+        // Вписываем в цель с сохранением собственных пропорций raw: если bounds
+        // не совпали с ориентацией контента, лучше уменьшить, чем исказить.
+        val fit = fitWithin(raw.width, raw.height, outWidth, outHeight)
+        if (raw.width == fit.first && raw.height == fit.second) return raw
         val scaled = runCatching {
-            Bitmap.createScaledBitmap(raw, outWidth, outHeight, /* filter = */ true)
+            Bitmap.createScaledBitmap(raw, fit.first, fit.second, /* filter = */ true)
         }.getOrNull()
         if (scaled != null && scaled !== raw) raw.recycle()
         return scaled ?: raw
@@ -305,19 +313,11 @@ class HeicDecoder(
         return if (opts.outWidth > 0 && opts.outHeight > 0) opts.outWidth to opts.outHeight else null
     }
 
-    /** Размер вывода по запросу Coil (не апскейлим). */
+    /** Размер вывода по запросу Coil (не апскейлим, пропорции сохраняем). */
     private fun resolveOutputSize(srcWidth: Int, srcHeight: Int): Pair<Int, Int> {
         val targetWidth = options.size.resolveWidth(srcWidth)
         val targetHeight = options.size.resolveHeight(srcHeight)
-        val scale = if (targetWidth >= srcWidth && targetHeight >= srcHeight) 1f else {
-            minOf(targetWidth.toFloat() / srcWidth, targetHeight.toFloat() / srcHeight)
-        }
-        return if (scale < 1f) {
-            (srcWidth * scale).roundToInt().coerceAtLeast(1) to
-                (srcHeight * scale).roundToInt().coerceAtLeast(1)
-        } else {
-            srcWidth to srcHeight
-        }
+        return fitWithin(srcWidth, srcHeight, targetWidth, targetHeight)
     }
 
     /**
@@ -343,9 +343,12 @@ class HeicDecoder(
         if (undefined) {
             val longSide = maxOf(srcWidth, srcHeight)
             if (longSide > MAX_UNDEFINED_TARGET) {
-                val k = MAX_UNDEFINED_TARGET.toFloat() / longSide
-                return (srcWidth * k).roundToInt().coerceAtLeast(1) to
-                    (srcHeight * k).roundToInt().coerceAtLeast(1)
+                return fitWithin(
+                    srcWidth,
+                    srcHeight,
+                    MAX_UNDEFINED_TARGET,
+                    MAX_UNDEFINED_TARGET,
+                )
             }
         }
         val (w0, h0) = resolveOutputSize(srcWidth, srcHeight)
@@ -385,4 +388,29 @@ private fun Size.resolveWidth(original: Int): Int = when (val w = width) {
 private fun Size.resolveHeight(original: Int): Int = when (val h = height) {
     is Dimension.Pixels -> h.px
     Dimension.Undefined -> original
+}
+
+/**
+ * Вписывает srcWidth×srcHeight в maxWidth×maxHeight с сохранением пропорций
+ * и без апскейла. Общая логика для libheif-пути, ImageDecoder и BitmapFactory:
+ * после irot/EXIF размеры источника могут быть повёрнуты (300×400 вместо
+ * 400×300), и расчёт цели по «сырым» bounds ломал пропорции.
+ */
+internal fun fitWithin(
+    srcWidth: Int,
+    srcHeight: Int,
+    maxWidth: Int,
+    maxHeight: Int,
+): Pair<Int, Int> {
+    if (srcWidth <= 0 || srcHeight <= 0 || maxWidth <= 0 || maxHeight <= 0) {
+        return srcWidth.coerceAtLeast(1) to srcHeight.coerceAtLeast(1)
+    }
+    val scale = minOf(
+        maxWidth.toFloat() / srcWidth,
+        maxHeight.toFloat() / srcHeight,
+        1f,
+    )
+    if (scale >= 1f) return srcWidth to srcHeight
+    return (srcWidth * scale).roundToInt().coerceAtLeast(1) to
+        (srcHeight * scale).roundToInt().coerceAtLeast(1)
 }
